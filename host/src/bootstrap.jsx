@@ -1,0 +1,176 @@
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { hostCopy } from "./copy";
+import "./styles.css";
+
+const RemotePanel = lazy(() => import("remoteFederation/RemotePanel"));
+
+const backendPort = process.env.MF_BACKEND_PORT;
+const hostPort = process.env.MF_HOST_PORT;
+const backendOrigin = `http://localhost:${backendPort}`;
+const hostOrigin = `http://localhost:${hostPort}`;
+
+function maskEntries(params) {
+  const sensitive = /^(code|client_secret|access_token)$/i;
+  return Array.from(params.entries())
+    .map(([key, value]) => `${key}=${sensitive.test(key) ? "[redacted]" : value}`)
+    .join("&");
+}
+
+function navigate(path) {
+  history.pushState(null, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+function usePathname() {
+  const [pathname, setPathname] = useState(location.pathname);
+  useEffect(() => {
+    const sync = () => setPathname(location.pathname);
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  return pathname;
+}
+
+function useBackendState() {
+  const [profile, setProfile] = useState("loading host profile");
+  const [detail, setDetail] = useState("loading host detail");
+  const [event, setEvent] = useState("loading event");
+  const [socket, setSocket] = useState("loading socket");
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${backendOrigin}/api/host-profile`)
+      .then((response) => response.json())
+      .then((payload) => {
+        if (!active) return;
+        setProfile(payload.label);
+        setDetail(payload.detail);
+      });
+
+    const events = new EventSource(`${backendOrigin}/events`);
+    events.onmessage = (message) => setEvent(message.data);
+
+    const ws = new WebSocket(`${backendOrigin.replace("http", "ws")}/socket?scope=host`);
+    ws.onmessage = (message) => setSocket(message.data);
+
+    return () => {
+      active = false;
+      events.close();
+      ws.close();
+    };
+  }, []);
+
+  return { detail, event, profile, socket };
+}
+
+function HostPanel({ backend }) {
+  const [formResult, setFormResult] = useState("");
+  const [focusValue, setFocusValue] = useState("");
+  const generatedHtml = `<button id="mf-host-generated-action" class="action secondary" data-testid="mf-host-generated-action">${hostCopy.generatedAction}</button>`;
+
+  async function submitForm() {
+    const response = await fetch(`${backendOrigin}/api/form`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value: "federation host form payload" }),
+    });
+    const payload = await response.json();
+    setFormResult(`${payload.label} ${payload.body}`);
+  }
+
+  return (
+    <section className="host-panel" id="mf-host-panel">
+      <h2>Host</h2>
+      <button className="action" id="mf-host-action" data-testid="mf-host-action">
+        {hostCopy.action}
+      </button>
+      <ul className="action-list">
+        <li>
+          <button className="action mf-host-duplicate-action" data-testid="mf-host-duplicate-action">
+            {hostCopy.duplicateFirst}
+          </button>
+        </li>
+        <li>
+          <button className="action mf-host-duplicate-action" data-testid="mf-host-duplicate-action">
+            {hostCopy.duplicateSecond}
+          </button>
+        </li>
+      </ul>
+      <div dangerouslySetInnerHTML={{ __html: generatedHtml }} />
+      <button className="action secondary" id="mf-host-form-action" onClick={submitForm}>
+        Host form
+      </button>
+      <p className="data-row" id="mf-host-form-result">
+        {formResult}
+      </p>
+      <div className="focus-row">
+        <input id="mf-host-focus-probe" value={focusValue} onChange={(event) => setFocusValue(event.target.value)} />
+        <button className="action secondary" id="mf-host-after-focus">
+          After focus
+        </button>
+      </div>
+      <p id="mf-host-focus-result">{focusValue}</p>
+      <section className="rows" aria-label="host backend rows">
+        <p className="data-row" id="mf-host-backend-profile">
+          {backend.profile}
+        </p>
+        <p className="data-row" id="mf-host-backend-detail">
+          {backend.detail}
+        </p>
+        <p className="data-row" id="mf-host-backend-event">
+          {backend.event}
+        </p>
+        <p className="data-row" id="mf-host-backend-socket">
+          {backend.socket}
+        </p>
+      </section>
+    </section>
+  );
+}
+
+function Callback() {
+  const query = useMemo(() => maskEntries(new URLSearchParams(location.search)), []);
+  const hash = useMemo(() => maskEntries(new URLSearchParams(location.hash.slice(1))), []);
+  return (
+    <section className="host-panel">
+      <h2>OAuth callback</h2>
+      <p className="data-row" id="mf-oauth-query">
+        {query}
+      </p>
+      <p className="data-row" id="mf-oauth-hash">
+        {hash}
+      </p>
+      <button className="action" id="mf-oauth-action" data-testid="mf-oauth-action">
+        {hostCopy.callbackAction}
+      </button>
+    </section>
+  );
+}
+
+function App() {
+  const backend = useBackendState();
+  const pathname = usePathname();
+  const route = pathname === "/callback" ? "callback" : "home";
+
+  return (
+    <main className="app-shell">
+      <h1 id="mf-host-heading">{hostCopy.heading}</h1>
+      <nav className="toolbar" aria-label="navigation">
+        <button onClick={() => navigate("/")}>Home</button>
+        <a href={`${backendOrigin}/oauth/start?callback=${encodeURIComponent(`${hostOrigin}/callback`)}`}>OAuth</a>
+      </nav>
+      {route === "callback" ? <Callback /> : null}
+      {route === "home" ? (
+        <>
+          <HostPanel backend={backend} />
+          <Suspense fallback={<p id="mf-remote-fallback">loading remote federation panel</p>}>
+            <RemotePanel backendOrigin={backendOrigin} />
+          </Suspense>
+        </>
+      ) : null}
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);

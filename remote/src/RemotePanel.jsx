@@ -1,0 +1,93 @@
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { remoteCopy } from "./copy";
+import "./styles.css";
+
+export default function RemotePanel({ backendOrigin }) {
+  const [profile, setProfile] = useState("loading remote profile");
+  const [detail, setDetail] = useState("loading remote detail");
+  const [socket, setSocket] = useState("loading remote socket");
+  const [portalHost, setPortalHost] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${backendOrigin}/api/remote-profile`)
+      .then((response) => response.json())
+      .then((payload) => {
+        if (!active) return;
+        setProfile(payload.label);
+        setDetail(payload.detail);
+      });
+
+    const ws = new WebSocket(`${backendOrigin.replace("http", "ws")}/socket?scope=remote`);
+    ws.onmessage = (message) => setSocket(message.data);
+
+    const node = document.createElement("div");
+    node.className = "remote-portal-zone";
+    node.id = "mf-remote-portal-root";
+    document.body.appendChild(node);
+    setPortalHost(node);
+
+    return () => {
+      active = false;
+      ws.close();
+      node.remove();
+    };
+  }, [backendOrigin]);
+
+  return (
+    <section className="remote-panel" id="mf-remote-panel">
+      <h2 id="mf-remote-heading">{remoteCopy.heading}</h2>
+      <button className="action" id="mf-remote-action" data-testid="mf-remote-action">
+        {remoteCopy.action}
+      </button>
+      <ul className="action-list">
+        <li>
+          <button className="action mf-remote-duplicate-action" data-testid="mf-remote-duplicate-action">
+            {remoteCopy.duplicateFirst}
+          </button>
+        </li>
+        <li>
+          <button className="action mf-remote-duplicate-action" data-testid="mf-remote-duplicate-action">
+            {remoteCopy.duplicateSecond}
+          </button>
+        </li>
+      </ul>
+      <button className="action secondary" id="mf-remote-dialog-open" onClick={() => document.querySelector("#mf-remote-dialog")?.showModal()}>
+        Open remote dialog
+      </button>
+      <dialog id="mf-remote-dialog">
+        <button className="action" id="mf-remote-dialog-action" data-testid="mf-remote-dialog-action">
+          {remoteCopy.dialogAction}
+        </button>
+      </dialog>
+      <button className="action secondary" popoverTarget="mf-remote-popover" id="mf-remote-popover-open">
+        Open remote popover
+      </button>
+      <div popover="auto" id="mf-remote-popover">
+        <button className="action" id="mf-remote-popover-action" data-testid="mf-remote-popover-action">
+          {remoteCopy.popoverAction}
+        </button>
+      </div>
+      <section className="rows" aria-label="remote backend rows">
+        <p className="data-row" id="mf-remote-backend-profile">
+          {profile}
+        </p>
+        <p className="data-row" id="mf-remote-backend-detail">
+          {detail}
+        </p>
+        <p className="data-row" id="mf-remote-backend-socket">
+          {socket}
+        </p>
+      </section>
+      {portalHost
+        ? createPortal(
+            <button className="action danger" id="mf-remote-portal-action" data-testid="mf-remote:portal/action">
+              {remoteCopy.portalAction}
+            </button>,
+            portalHost
+          )
+        : null}
+    </section>
+  );
+}

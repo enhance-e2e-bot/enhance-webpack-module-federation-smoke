@@ -1,0 +1,105 @@
+const port = Number(process.env.BACKEND_PORT ?? "8541");
+const hostPort = Number(process.env.HOST_PORT ?? "4577");
+const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
+const hostOrigin = `http://localhost:${hostPort}`;
+const remoteOrigin = `http://localhost:${remotePort}`;
+
+function secret(name) {
+  return `${name}-${port}`;
+}
+
+function corsHeaders(request) {
+  const origin = request.headers.get("Origin") || hostOrigin;
+  const allowed = new Set([hostOrigin, remoteOrigin, `http://127.0.0.1:${hostPort}`, `http://127.0.0.1:${remotePort}`]);
+  return {
+    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : hostOrigin,
+    "Access-Control-Allow-Headers": "content-type, authorization",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Credentials": "true",
+  };
+}
+
+function json(request, payload) {
+  return new Response(JSON.stringify(payload), {
+    headers: {
+      ...corsHeaders(request),
+      "Content-Type": "application/json",
+    },
+  });
+}
+
+const server = Bun.serve({
+  port,
+  async fetch(request, server) {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    if (url.pathname === "/api/host-profile") {
+      return json(request, {
+        label: "real backend federation host profile",
+        detail: "real backend federation host detail",
+        secret: secret("backend-secret-federation-host"),
+      });
+    }
+
+    if (url.pathname === "/api/remote-profile") {
+      return json(request, {
+        label: "real backend federation remote profile",
+        detail: "real backend federation remote detail",
+        secret: secret("backend-secret-federation-remote"),
+      });
+    }
+
+    if (url.pathname === "/api/form" && request.method === "POST") {
+      const body = await request.text();
+      return json(request, {
+        label: "real backend federation form post",
+        body,
+        hidden: secret("backend-secret-federation-form"),
+      });
+    }
+
+    if (url.pathname === "/events") {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("data: real backend federation event stream\n\n"));
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          ...corsHeaders(request),
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (url.pathname === "/socket") {
+      if (server.upgrade(request)) return;
+      return new Response("upgrade failed", { status: 500, headers: corsHeaders(request) });
+    }
+
+    if (url.pathname === "/oauth/start") {
+      const callback = url.searchParams.get("callback") ?? `${hostOrigin}/callback`;
+      const redirect = new URL(callback);
+      redirect.searchParams.set("code", secret("federation-secret-code"));
+      redirect.searchParams.set("client_secret", secret("federation-client-secret"));
+      redirect.searchParams.set("state", "federation-state-ok");
+      redirect.searchParams.set("plain", "kept");
+      redirect.hash = `access_token=${secret("federation-access-token")}&plainHash=kept`;
+      return Response.redirect(redirect.toString(), 302);
+    }
+
+    return new Response("not found", { status: 404, headers: corsHeaders(request) });
+  },
+  websocket: {
+    open(ws) {
+      ws.send("real backend federation websocket");
+    },
+  },
+});
+
+console.log(`federation smoke backend listening on ${server.port}`);

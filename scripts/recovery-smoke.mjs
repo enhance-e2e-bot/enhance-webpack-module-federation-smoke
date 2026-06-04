@@ -1,0 +1,48 @@
+import { backendHostSecret, clickAt, connectPreview, hostUrl, nextHostCopy, nextRemoteCopy, targetRect } from "./cdp-utils.mjs";
+
+const port = Number(process.argv[2] ?? "55555");
+const mode = process.argv[3] ?? "down";
+const page = await connectPreview(port);
+
+if (mode === "down") {
+  await page.send("Page.reload", { ignoreCache: true });
+  await page.waitFor(`document.body.innerText.includes(${JSON.stringify(`Dev server is not reachable on ${hostUrl}`)})`, 20000);
+  const status = await page.evaluate(`({
+    title: document.title,
+    text: document.body.innerText,
+    hasOverlayHost: Boolean(document.querySelector("enhance-overlay")?.hasAttribute("data-host-status-page")),
+    mentionsConfiguredPort: document.body.innerText.includes(${JSON.stringify(hostUrl)}),
+    mentionsDefaultPort: document.body.innerText.includes("5173"),
+    reloadButton: [...document.querySelectorAll("button")].map((button) => button.innerText).find((text) => text.includes("Reload")) || ""
+  })`);
+  if (!status.hasOverlayHost || !status.mentionsConfiguredPort || status.mentionsDefaultPort || !status.reloadButton) {
+    throw new Error(`Bad dev-server status page: ${JSON.stringify(status, null, 2)}`);
+  }
+  page.close();
+  console.log(JSON.stringify({ status }, null, 2));
+} else if (mode === "recover") {
+  const rect = await targetRect(page, "button", 0);
+  await clickAt(page, rect.center.x, rect.center.y);
+  await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
+  await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 20000);
+  await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  const recovered = await page.evaluate(`({
+    title: document.title,
+    hostHeading: document.querySelector("#mf-host-heading")?.innerText,
+    remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
+    hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
+    remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
+    hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+    overlayPresent: Boolean(document.querySelector("enhance-overlay")),
+    hasStatusText: document.body.innerText.includes("Dev server is not reachable"),
+    hasBackendSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)})
+  })`);
+  if (recovered.hasStatusText || recovered.hasBackendSecret || !recovered.overlayPresent) {
+    throw new Error(`Recovery failed: ${JSON.stringify(recovered, null, 2)}`);
+  }
+  page.close();
+  console.log(JSON.stringify({ recovered }, null, 2));
+} else {
+  page.close();
+  throw new Error(`Unknown recovery mode ${mode}`);
+}

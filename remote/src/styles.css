@@ -1,0 +1,29 @@
+.remote-panel {
+  border-color: #6d5b9b;
+}
+
+.remote-panel .action {
+  background: #5c438f;
+}
+
+.remote-panel .secondary {
+  background: #486070;
+}
+
+.remote-panel .danger {
+  background: #97425f;
+}
+
+.remote-portal-zone {
+  bottom: 28px;
+  right: 28px;
+  position: fixed;
+  z-index: 21;
+}
+
+dialog,
+[popover] {
+  border: 2px solid #6d5b9b;
+  border-radius: 8px;
+  padding: 18px;
+}

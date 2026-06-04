@@ -1,0 +1,24 @@
+{
+  "name": "enhance-webpack-module-federation-smoke",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "host": "webpack serve --config host/webpack.config.js --host 127.0.0.1 --port ${HOST_PORT:-4577}",
+    "remote": "webpack serve --config remote/webpack.config.js --host 127.0.0.1 --port ${REMOTE_PORT:-4578}",
+    "backend": "bun backend.js",
+    "build": "webpack --config remote/webpack.config.js --mode production && webpack --config host/webpack.config.js --mode production"
+  },
+  "dependencies": {
+    "@babel/core": "^7.29.7",
+    "@babel/preset-react": "^7.29.7",
+    "babel-loader": "^10.1.1",
+    "css-loader": "^7.1.4",
+    "html-webpack-plugin": "^5.6.7",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "style-loader": "^4.0.0",
+    "webpack": "^5.107.2",
+    "webpack-cli": "^7.0.3",
+    "webpack-dev-server": "^5.2.4"
+  }
+}

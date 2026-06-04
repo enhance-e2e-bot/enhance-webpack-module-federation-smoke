@@ -180,6 +180,57 @@ function VanillaFederationPanel({ backendOrigin }) {
   );
 }
 
+function VueFederationPanel({ backendOrigin }) {
+  const mountRef = useRef(null);
+  const cleanupRef = useRef(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+
+    import("vueFederation/VueIsland")
+      .then((module) => {
+        if (!active) return;
+        cleanupRef.current?.();
+        cleanupRef.current = module.mountVueIsland(mountRef.current, { backendOrigin });
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setError(caught instanceof Error ? caught.message : String(caught));
+      });
+
+    return () => {
+      active = false;
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, [backendOrigin]);
+
+  if (error) {
+    return (
+      <section className="host-panel remote-error-panel" id="mf-vue-error-panel">
+        <h2 id="mf-vue-error-heading">Vue panel error</h2>
+        <p className="data-row" id="mf-vue-error-detail">
+          {error}
+        </p>
+        <button className="action danger" id="mf-vue-error-action" onClick={() => location.reload()}>
+          Reload vue
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="host-panel" id="mf-vue-host-panel">
+      <h2>Vue remote</h2>
+      <div id="mf-vue-mount" ref={mountRef}>
+        <p id="mf-vue-fallback">loading vue federation panel</p>
+      </div>
+    </section>
+  );
+}
+
 class RemoteErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -254,6 +305,7 @@ function App() {
             </Suspense>
           </RemoteErrorBoundary>
           <VanillaFederationPanel backendOrigin={backendOrigin} />
+          <VueFederationPanel backendOrigin={backendOrigin} />
         </>
       ) : null}
     </main>

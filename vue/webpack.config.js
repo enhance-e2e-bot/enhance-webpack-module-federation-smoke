@@ -1,0 +1,58 @@
+import HtmlWebpackPlugin from "html-webpack-plugin";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import webpack from "webpack";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const backendPort = process.env.BACKEND_PORT ?? "8541";
+const { ModuleFederationPlugin } = webpack.container;
+
+export default {
+  mode: "development",
+  devtool: "eval-source-map",
+  entry: "./vue/src/index.js",
+  output: {
+    chunkFilename: "[name].vue-bundle.js",
+    clean: true,
+    filename: "vue-bundle.js",
+    path: path.resolve(__dirname, "dist"),
+    publicPath: "auto",
+    uniqueName: "vueFederation",
+  },
+  devServer: {
+    allowedHosts: "all",
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "content-type",
+    },
+    historyApiFallback: true,
+    hot: true,
+    static: path.resolve(__dirname, "public"),
+  },
+  module: {
+    rules: [
+      {
+        test: /\.css$/,
+        oneOf: [{ resourceQuery: /raw/, type: "asset/source" }, { use: ["style-loader", "css-loader"] }],
+      },
+    ],
+  },
+  plugins: [
+    new ModuleFederationPlugin({
+      name: "vueFederation",
+      filename: "remoteEntry.js",
+      exposes: {
+        "./VueIsland": "./vue/src/VueIsland.js",
+      },
+      shared: {
+        vue: { singleton: true, requiredVersion: false },
+      },
+    }),
+    new webpack.DefinePlugin({
+      "process.env.MF_BACKEND_PORT": JSON.stringify(backendPort),
+    }),
+    new HtmlWebpackPlugin({ template: "./vue/public/index.html" }),
+  ],
+  resolve: { extensions: [".js"] },
+};

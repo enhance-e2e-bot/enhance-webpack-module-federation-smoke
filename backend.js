@@ -3,10 +3,12 @@ const hostPort = Number(process.env.HOST_PORT ?? "4577");
 const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
+const vuePort = Number(process.env.VUE_PORT ?? "4581");
 const hostOrigin = `http://localhost:${hostPort}`;
 const remoteOrigin = `http://localhost:${remotePort}`;
 const widgetOrigin = `http://localhost:${widgetPort}`;
 const vanillaOrigin = `http://localhost:${vanillaPort}`;
+const vueOrigin = `http://localhost:${vuePort}`;
 
 function secret(name) {
   return `${name}-${port}`;
@@ -19,10 +21,12 @@ function corsHeaders(request) {
     remoteOrigin,
     widgetOrigin,
     vanillaOrigin,
+    vueOrigin,
     `http://127.0.0.1:${hostPort}`,
     `http://127.0.0.1:${remotePort}`,
     `http://127.0.0.1:${widgetPort}`,
     `http://127.0.0.1:${vanillaPort}`,
+    `http://127.0.0.1:${vuePort}`,
   ]);
   return {
     "Access-Control-Allow-Origin": allowed.has(origin) ? origin : hostOrigin,
@@ -103,6 +107,22 @@ const server = Bun.serve({
         label: "real backend federation vanilla shadow",
         detail: "real backend federation vanilla shadow detail",
         secret: secret("backend-secret-federation-vanilla-shadow"),
+      });
+    }
+
+    if (url.pathname === "/api/vue-profile") {
+      return json(request, {
+        label: "real backend federation vue profile",
+        detail: "real backend federation vue detail",
+        secret: secret("backend-secret-federation-vue"),
+      });
+    }
+
+    if (url.pathname === "/api/vue-shadow") {
+      return json(request, {
+        label: "real backend federation vue shadow",
+        detail: "real backend federation vue shadow detail",
+        secret: secret("backend-secret-federation-vue-shadow"),
       });
     }
 

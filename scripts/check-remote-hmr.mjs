@@ -3,6 +3,7 @@ import {
   backendWidgetSecret,
   connectPreview,
   currentVanillaCopy,
+  currentVueCopy,
   nextHostCopy,
   nextRemoteCopy,
   nextWidgetCopy,
@@ -25,6 +26,8 @@ await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(nextWidgetCopy.shadowBackend)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowAction)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText === ${JSON.stringify(currentVueCopy.heading)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText === ${JSON.stringify(currentVueCopy.shadowAction)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -48,6 +51,11 @@ const runtime = await page.evaluate(`({
   vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
   vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
   vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
+  vueHeading: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText,
+  vueAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-action")?.innerText,
+  vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
+  vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
+  vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -78,6 +86,10 @@ if (runtime.vanillaAction !== currentVanillaCopy.action) throw new Error(`Vanill
 if (runtime.vanillaBackendProfile !== currentVanillaCopy.backend) throw new Error(`Vanilla backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
 if (runtime.vanillaShadowAction !== currentVanillaCopy.shadowAction) throw new Error(`Vanilla shadow changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
 if (runtime.vanillaShadowBackend !== currentVanillaCopy.shadowBackend) throw new Error(`Vanilla shadow backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vueAction !== currentVueCopy.action) throw new Error(`Vue action changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vueBackendProfile !== currentVueCopy.backend) throw new Error(`Vue backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vueShadowAction !== currentVueCopy.shadowAction) throw new Error(`Vue shadow changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vueShadowBackend !== currentVueCopy.shadowBackend) throw new Error(`Vue shadow backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote backend socket not live: ${JSON.stringify(runtime)}`);
 if (runtime.widgetBackendProfile !== "real backend federation widget profile") throw new Error(`Widget backend HTTP not live: ${JSON.stringify(runtime)}`);

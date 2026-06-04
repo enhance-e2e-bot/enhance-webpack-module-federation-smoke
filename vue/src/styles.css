@@ -1,0 +1,26 @@
+.vue-remote-panel {
+  background: #ffffff;
+  border: 2px solid #5f6f44;
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.vue-remote-panel .action {
+  background: #4c6842;
+  border: 0;
+  border-radius: 6px;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  min-height: 38px;
+  padding: 0 12px;
+}
+
+.vue-remote-panel .data-row {
+  background: #eff4ea;
+  border-radius: 6px;
+  margin: 0;
+  padding: 10px 12px;
+}

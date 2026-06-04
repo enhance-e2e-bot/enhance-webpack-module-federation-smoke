@@ -5,11 +5,13 @@ import {
   currentHostCopy,
   currentRemoteCopy,
   currentVanillaCopy,
+  currentVueCopy,
   currentWidgetCopy,
   hostUrl,
   nextHostCopy,
   nextRemoteCopy,
   nextVanillaCopy,
+  nextVueCopy,
   nextWidgetCopy,
   targetRect
 } from "./cdp-utils.mjs";
@@ -21,6 +23,7 @@ const hostCopyOptions = [currentHostCopy, nextHostCopy];
 const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
 const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
+const vueCopyOptions = [currentVueCopy, nextVueCopy];
 
 if (mode === "down") {
   await page.send("Page.reload", { ignoreCache: true });
@@ -61,6 +64,10 @@ if (mode === "down") {
     const heading = document.querySelector("#mf-vanilla-heading")?.innerText;
     return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.heading))}.includes(heading);
   })()`, 20000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText;
+    return ${JSON.stringify(vueCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 20000);
   await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   await page.waitFor(`(() => {
@@ -85,12 +92,18 @@ if (mode === "down") {
     return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.shadowAction))}.includes(shadowAction);
   })()`, 20000);
   await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowBackend)}`, 20000);
+  await page.waitFor(`(() => {
+    const shadowAction = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText;
+    return ${JSON.stringify(vueCopyOptions.map((copy) => copy.shadowAction))}.includes(shadowAction);
+  })()`, 20000);
+  await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText === ${JSON.stringify(currentVueCopy.shadowBackend)}`, 20000);
   const recovered = await page.evaluate(`({
     title: document.title,
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
     widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
     vanillaHeading: document.querySelector("#mf-vanilla-heading")?.innerText,
+    vueHeading: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText,
     widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
     widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
     widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
@@ -101,6 +114,10 @@ if (mode === "down") {
     vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
     vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
     vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
+    vueAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-action")?.innerText,
+    vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
+    vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
+    vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -112,6 +129,7 @@ if (mode === "down") {
   })`);
   const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === recovered.widgetHeading);
   const expectedVanilla = vanillaCopyOptions.find((copy) => copy.heading === recovered.vanillaHeading);
+  const expectedVue = vueCopyOptions.find((copy) => copy.heading === recovered.vueHeading);
   if (recovered.hasStatusText || recovered.hasBackendSecret || !recovered.overlayPresent) {
     throw new Error(`Recovery failed: ${JSON.stringify(recovered, null, 2)}`);
   }
@@ -134,6 +152,15 @@ if (mode === "down") {
     recovered.vanillaShadowBackend !== expectedVanilla.shadowBackend
   ) {
     throw new Error(`Recovered vanilla state mismatch: ${JSON.stringify(recovered, null, 2)}`);
+  }
+  if (
+    !expectedVue ||
+    recovered.vueAction !== expectedVue.action ||
+    recovered.vueBackendProfile !== expectedVue.backend ||
+    recovered.vueShadowAction !== expectedVue.shadowAction ||
+    recovered.vueShadowBackend !== expectedVue.shadowBackend
+  ) {
+    throw new Error(`Recovered vue state mismatch: ${JSON.stringify(recovered, null, 2)}`);
   }
   page.close();
   console.log(JSON.stringify({ recovered }, null, 2));

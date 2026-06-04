@@ -5,6 +5,7 @@ import {
   currentHostCopy,
   currentRemoteCopy,
   currentVanillaCopy,
+  currentVueCopy,
   currentWidgetCopy,
   ensureInspectorOn,
   ensureInspectorOff,
@@ -16,6 +17,7 @@ import {
   storeSummary,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
+  vueLoopbackUrl,
   widgetLoopbackUrl
 } from "./cdp-utils.mjs";
 
@@ -27,6 +29,7 @@ await page.evaluate(`(() => {
   url.searchParams.set("remote", ${JSON.stringify(remoteLoopbackUrl)});
   url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
   url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackBaseUrl)});
+  url.searchParams.set("vue", ${JSON.stringify(vueLoopbackUrl)});
   location.href = url.toString();
 })()`);
 
@@ -45,6 +48,10 @@ await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText ===
 await page.waitFor(`document.querySelector("#mf-vanilla-backend-profile")?.innerText === ${JSON.stringify(currentVanillaCopy.backend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowAction)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText === ${JSON.stringify(currentVueCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText === ${JSON.stringify(currentVueCopy.backend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText === ${JSON.stringify(currentVueCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText === ${JSON.stringify(currentVueCopy.shadowBackend)}`, 20000);
 await new Promise((resolve) => setTimeout(resolve, 1000));
 
 const runtime = await page.evaluate(`(() => ({
@@ -66,6 +73,11 @@ const runtime = await page.evaluate(`(() => ({
   vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
   vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
   vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
+  vueHeading: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText,
+  vueAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-action")?.innerText,
+  vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
+  vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
+  vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
   widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
   widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -76,13 +88,16 @@ const runtime = await page.evaluate(`(() => ({
   remoteLoads: window.__mfRemoteLoads || [],
   widgetLoads: window.__mfWidgetLoads || [],
   vanillaLoads: window.__mfVanillaLoads || [],
+  vueLoads: window.__mfVueLoads || [],
   remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
   widgetScriptSrc: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.src || "",
   vanillaScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.src || "",
+  vueScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.src || "",
   hostBackendDirect: document.querySelector("#mf-host-backend-profile")?.innerText,
   remoteBackendDirect: document.querySelector("#mf-remote-backend-profile")?.innerText,
   widgetBackendDirect: document.querySelector("#mf-widget-backend-profile")?.innerText,
   vanillaBackendDirect: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
+  vueBackendDirect: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
   bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable")
 }))()`);
 
@@ -128,6 +143,9 @@ if (runtime.widgetScriptSrc !== `${widgetLoopbackUrl}/remoteEntry.js`) {
 if (runtime.vanillaScriptSrc !== `${vanillaLoopbackBaseUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic vanilla script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (runtime.vueScriptSrc !== `${vueLoopbackUrl}/remoteEntry.js`) {
+  throw new Error(`Dynamic vue script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (
   runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
   runtime.widgetWorkerScriptStatus !== currentWidgetCopy.workerScriptStatus
@@ -148,6 +166,14 @@ if (
 ) {
   throw new Error(`Dynamic vanilla mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.vueAction !== currentVueCopy.action ||
+  runtime.vueBackendProfile !== currentVueCopy.backend ||
+  runtime.vueShadowAction !== currentVueCopy.shadowAction ||
+  runtime.vueShadowBackend !== currentVueCopy.shadowBackend
+) {
+  throw new Error(`Dynamic vue mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Dynamic widget asset did not load from loopback widget origin: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -160,6 +186,9 @@ if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url ===
 if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic vanilla load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (!runtime.vueLoads.some((load) => load.status === "loaded" && load.url === `${vueLoopbackUrl}/remoteEntry.js`)) {
+  throw new Error(`Dynamic vue load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
@@ -168,6 +197,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback vanilla remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vueLoopbackUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe loopback vue remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
@@ -179,6 +211,17 @@ if (
   )
 ) {
   throw new Error(`Did not observe loopback vanilla federated chunk from prefixed path: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      event.status === 200 &&
+      event.url.startsWith(`${vueLoopbackUrl}/`) &&
+      event.url.includes("VueIsland")
+  )
+) {
+  throw new Error(`Did not observe loopback vue federated chunk: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
@@ -222,6 +265,9 @@ if (!network.some((event) => event.method === "Network.webSocketCreated" && even
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`)) {
   throw new Error(`Did not observe direct loopback vanilla HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
+if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${vueLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+  throw new Error(`Did not observe direct loopback vue HMR socket: ${JSON.stringify(network, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
   throw new Error(`Did not observe bridged host HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
@@ -243,12 +289,19 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vanilla-shadow`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic vanilla shadow: ${JSON.stringify(network, null, 2)}`);
 }
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vue-profile`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic vue: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vue-shadow`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic vue shadow: ${JSON.stringify(network, null, 2)}`);
+}
 
 await startFreshOverlaySession(page, { name: "dynamic" });
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 15000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText === ${JSON.stringify(currentVueCopy.heading)}`, 20000);
 await clearComposer(page);
 await ensureInspectorOn(page);
 await minimizeOverlayChat(page);
@@ -282,6 +335,16 @@ const vanillaShadowSelection = await selectShadowAndAssertFresh(page, {
   selector: "#mf-vanilla-shadow-action",
   expectedText: currentVanillaCopy.shadowAction
 });
+const vueSelection = await selectShadowAndAssertFresh(page, {
+  hostSelector: "#mf-vue-shadow-host",
+  selector: "#mf-vue-action",
+  expectedText: currentVueCopy.action
+});
+const vueShadowSelection = await selectShadowAndAssertFresh(page, {
+  hostSelector: "#mf-vue-shadow-host",
+  selector: "#mf-vue-shadow-action",
+  expectedText: currentVueCopy.shadowAction
+});
 const store = await storeSummary(page);
 if (
   !store.allXml.includes(currentRemoteCopy.action) ||
@@ -290,11 +353,24 @@ if (
   !store.allXml.includes(currentWidgetCopy.directWorkerPolicy) ||
   !store.allXml.includes(currentWidgetCopy.shadowAction) ||
   !store.allXml.includes(currentVanillaCopy.action) ||
-  !store.allXml.includes(currentVanillaCopy.shadowAction)
+  !store.allXml.includes(currentVanillaCopy.shadowAction) ||
+  !store.allXml.includes(currentVueCopy.action) ||
+  !store.allXml.includes(currentVueCopy.shadowAction)
 ) {
   throw new Error(
     `Dynamic remote selected XML missed remote/widget action: ${JSON.stringify(
-      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, widgetShadowSelection, vanillaSelection, vanillaShadowSelection, store },
+      {
+        remoteSelection,
+        widgetSelection,
+        widgetWorkerSelection,
+        widgetDirectWorkerSelection,
+        widgetShadowSelection,
+        vanillaSelection,
+        vanillaShadowSelection,
+        vueSelection,
+        vueShadowSelection,
+        store,
+      },
       null,
       2
     )}`
@@ -306,4 +382,10 @@ if (store.leakedSecrets.length > 0) {
 
 await ensureInspectorOff(page);
 page.close();
-console.log(JSON.stringify({ runtime, selected: currentRemoteCopy.action, widget: currentWidgetCopy.action, vanilla: currentVanillaCopy.action }, null, 2));
+console.log(
+  JSON.stringify(
+    { runtime, selected: currentRemoteCopy.action, widget: currentWidgetCopy.action, vanilla: currentVanillaCopy.action, vue: currentVueCopy.action },
+    null,
+    2
+  )
+);

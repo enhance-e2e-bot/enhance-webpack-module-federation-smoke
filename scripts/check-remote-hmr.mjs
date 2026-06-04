@@ -16,6 +16,10 @@ await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === 
 await page.waitFor(`document.querySelector("#mf-remote-portal-action")?.innerText === ${JSON.stringify(nextRemoteCopy.portalAction)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(nextWidgetCopy.heading)}`, 25000);
 await page.waitFor(`document.querySelector("#mf-widget-portal-action")?.innerText === ${JSON.stringify(nextWidgetCopy.portalAction)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.innerText === ${JSON.stringify(nextWidgetCopy.directWorkerPolicy)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(nextWidgetCopy.workerScriptStatus)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(nextWidgetCopy.workerResult)}`, 25000);
+await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(nextWidgetCopy.lazyMetric)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -28,6 +32,10 @@ const runtime = await page.evaluate(`({
   widgetAction: document.querySelector("#mf-widget-action")?.innerText,
   widgetDuplicateTexts: [...document.querySelectorAll("[data-testid='mf-widget-duplicate-action']")].map((node) => node.innerText),
   widgetPortalAction: document.querySelector("#mf-widget-portal-action")?.innerText,
+  widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
+  widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
+  widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
+  widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -47,6 +55,10 @@ if (runtime.remotePanelBorder !== nextRemoteCopy.remotePanelBorder) throw new Er
 if (runtime.widgetAction !== nextWidgetCopy.action) throw new Error(`Widget action did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetDuplicateTexts[1] !== nextWidgetCopy.duplicateSecond) throw new Error(`Widget duplicate did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetPortalAction !== nextWidgetCopy.portalAction) throw new Error(`Widget portal did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetDirectWorkerPolicy !== nextWidgetCopy.directWorkerPolicy) throw new Error(`Widget direct worker policy changed after HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetWorkerScriptStatus !== nextWidgetCopy.workerScriptStatus) throw new Error(`Widget worker script status changed after HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetWorkerResult !== nextWidgetCopy.workerResult) throw new Error(`Widget worker did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetLazyMetric !== nextWidgetCopy.lazyMetric) throw new Error(`Widget lazy metric did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetPanelBorder !== nextWidgetCopy.widgetPanelBorder) throw new Error(`Widget CSS did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote backend socket not live: ${JSON.stringify(runtime)}`);

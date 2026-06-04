@@ -12,6 +12,8 @@ export default {
   devtool: "eval-source-map",
   entry: "./widget/src/index.jsx",
   output: {
+    assetModuleFilename: "assets/[name][ext]",
+    chunkFilename: "[name].widget-bundle.js",
     clean: true,
     filename: "widget-bundle.js",
     path: path.resolve(__dirname, "dist"),
@@ -40,6 +42,7 @@ export default {
         },
       },
       { test: /\.css$/, use: ["style-loader", "css-loader"] },
+      { test: /\.svg$/, type: "asset/resource" },
     ],
   },
   plugins: [

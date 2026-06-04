@@ -70,6 +70,14 @@ const server = Bun.serve({
       });
     }
 
+    if (url.pathname === "/api/widget-worker") {
+      return json(request, {
+        label: "real backend federation widget worker",
+        detail: "real backend federation widget worker detail",
+        secret: secret("backend-secret-federation-widget-worker"),
+      });
+    }
+
     if (url.pathname === "/api/form" && request.method === "POST") {
       const body = await request.text();
       return json(request, {

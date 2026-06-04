@@ -16,54 +16,24 @@ export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-d
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
+export const backendWidgetWorkerSecret = `backend-secret-federation-widget-worker-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 
 export const currentHostCopy = {
-  heading: "resilient federation host heading 2026-06-05",
-  action: "Resilient federation host action 2026-06-05",
-  duplicateFirst: "Resilient federation host duplicate first 2026-06-05",
-  duplicateSecond: "Resilient federation host duplicate second 2026-06-05",
-  generatedAction: "Resilient federation host generated action 2026-06-05",
-  callbackAction: "Resilient federation OAuth action 2026-06-05",
-  rootBackground: "rgb(246, 244, 239)",
-  hostPanelBorder: "rgb(88, 105, 62)"
+  heading: "precise federation host heading 2026-06-05",
+  action: "Precise federation host action 2026-06-05",
+  duplicateFirst: "Precise federation host duplicate first 2026-06-05",
+  duplicateSecond: "Precise federation host duplicate second 2026-06-05",
+  generatedAction: "Precise federation host generated action 2026-06-05",
+  callbackAction: "Precise federation OAuth action 2026-06-05",
+  rootBackground: "rgb(244, 240, 248)",
+  hostPanelBorder: "rgb(74, 96, 121)"
 };
 
 export const currentRemoteCopy = {
-  heading: "resilient federation remote heading 2026-06-05",
-  action: "Resilient federation remote action 2026-06-05",
-  duplicateFirst: "Resilient federation remote duplicate first 2026-06-05",
-  duplicateSecond: "Resilient federation remote duplicate second 2026-06-05",
-  dialogAction: "Resilient federation remote dialog action 2026-06-05",
-  popoverAction: "Resilient federation remote popover action 2026-06-05",
-  portalAction: "Resilient federation remote portal action 2026-06-05",
-  remotePanelBorder: "rgb(68, 104, 133)"
-};
-
-export const currentWidgetCopy = {
-  heading: "resilient federation widget heading 2026-06-05",
-  action: "Resilient federation widget action 2026-06-05",
-  duplicateFirst: "Resilient federation widget duplicate first 2026-06-05",
-  duplicateSecond: "Resilient federation widget duplicate second 2026-06-05",
-  portalAction: "Resilient federation widget portal action 2026-06-05",
-  widgetPanelBorder: "rgb(92, 98, 57)"
-};
-
-export const nextHostCopy = {
-  heading: "polished federation host heading 2026-06-05",
-  action: "Polished federation host action 2026-06-05",
-  duplicateFirst: "Polished federation host duplicate first 2026-06-05",
-  duplicateSecond: "Polished federation host duplicate second 2026-06-05",
-  generatedAction: "Polished federation host generated action 2026-06-05",
-  callbackAction: "Polished federation OAuth action 2026-06-05",
-  rootBackground: "rgb(239, 244, 247)",
-  hostPanelBorder: "rgb(107, 79, 104)"
-};
-
-export const nextRemoteCopy = {
   heading: "polished federation remote heading 2026-06-05",
   action: "Polished federation remote action 2026-06-05",
   duplicateFirst: "Polished federation remote duplicate first 2026-06-05",
@@ -74,13 +44,52 @@ export const nextRemoteCopy = {
   remotePanelBorder: "rgb(79, 118, 95)"
 };
 
-export const nextWidgetCopy = {
+export const currentWidgetCopy = {
   heading: "polished federation widget heading 2026-06-05",
   action: "Polished federation widget action 2026-06-05",
   duplicateFirst: "Polished federation widget duplicate first 2026-06-05",
   duplicateSecond: "Polished federation widget duplicate second 2026-06-05",
   portalAction: "Polished federation widget portal action 2026-06-05",
+  directWorkerPolicy: "direct remote worker blocked by browser policy",
+  workerScriptStatus: "direct worker script fetched from widget remote",
+  workerResult: "Polished federation widget worker result 2026-06-05: real backend federation widget worker",
+  lazyMetric: "Polished federation widget lazy metric 2026-06-05",
   widgetPanelBorder: "rgb(106, 87, 68)"
+};
+
+export const nextHostCopy = {
+  heading: "steady federation host heading 2026-06-05",
+  action: "Steady federation host action 2026-06-05",
+  duplicateFirst: "Steady federation host duplicate first 2026-06-05",
+  duplicateSecond: "Steady federation host duplicate second 2026-06-05",
+  generatedAction: "Steady federation host generated action 2026-06-05",
+  callbackAction: "Steady federation OAuth action 2026-06-05",
+  rootBackground: "rgb(240, 246, 241)",
+  hostPanelBorder: "rgb(111, 75, 66)"
+};
+
+export const nextRemoteCopy = {
+  heading: "precise federation remote heading 2026-06-05",
+  action: "Precise federation remote action 2026-06-05",
+  duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
+  duplicateSecond: "Precise federation remote duplicate second 2026-06-05",
+  dialogAction: "Precise federation remote dialog action 2026-06-05",
+  popoverAction: "Precise federation remote popover action 2026-06-05",
+  portalAction: "Precise federation remote portal action 2026-06-05",
+  remotePanelBorder: "rgb(123, 83, 91)"
+};
+
+export const nextWidgetCopy = {
+  heading: "precise federation widget heading 2026-06-05",
+  action: "Precise federation widget action 2026-06-05",
+  duplicateFirst: "Precise federation widget duplicate first 2026-06-05",
+  duplicateSecond: "Precise federation widget duplicate second 2026-06-05",
+  portalAction: "Precise federation widget portal action 2026-06-05",
+  directWorkerPolicy: "direct remote worker blocked by browser policy",
+  workerScriptStatus: "direct worker script fetched from widget remote",
+  workerResult: "Precise federation widget worker result 2026-06-05: real backend federation widget worker",
+  lazyMetric: "Precise federation widget lazy metric 2026-06-05",
+  widgetPanelBorder: "rgb(63, 111, 108)"
 };
 
 export class CdpClient {
@@ -89,6 +98,7 @@ export class CdpClient {
     this.nextId = 1;
     this.pending = new Map();
     this.events = [];
+    this.attachedSessions = new Set();
   }
 
   async connect() {
@@ -106,13 +116,27 @@ export class CdpClient {
         else pending.resolve(message.result);
         return;
       }
+      if (message.method === "Target.attachedToTarget") {
+        const sessionId = message.params.sessionId;
+        if (sessionId && !this.attachedSessions.has(sessionId)) {
+          this.attachedSessions.add(sessionId);
+          this.send("Network.enable", {}, sessionId)
+            .then(() => this.send("Runtime.runIfWaitingForDebugger", {}, sessionId))
+            .catch((error) => {
+              this.events.push({
+                method: "Harness.workerTargetInitFailed",
+                params: { error: error.message, sessionId }
+              });
+            });
+        }
+      }
       this.events.push(message);
     });
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, sessionId = undefined) {
     const id = this.nextId++;
-    this.ws.send(JSON.stringify({ id, method, params }));
+    this.ws.send(JSON.stringify({ id, method, params, sessionId }));
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
   }
 
@@ -161,6 +185,7 @@ export async function connectPreview(port) {
   await client.send("Runtime.enable");
   await client.send("Network.enable").catch(() => {});
   await client.send("Page.enable").catch(() => {});
+  await client.send("Target.setAutoAttach", { autoAttach: true, flatten: true, waitForDebuggerOnStart: true }).catch(() => {});
   await client.send("Input.setIgnoreInputEvents", { ignore: false }).catch(() => {});
   return client;
 }
@@ -265,6 +290,7 @@ export async function storeSummary(page) {
       backendHostSecret,
       backendRemoteSecret,
       backendWidgetSecret,
+      backendWidgetWorkerSecret,
       backendFormSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,

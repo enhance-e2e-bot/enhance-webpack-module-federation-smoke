@@ -30,6 +30,10 @@ await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === 
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
 await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.innerText === ${JSON.stringify(currentWidgetCopy.directWorkerPolicy)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(currentWidgetCopy.workerScriptStatus)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(currentWidgetCopy.workerResult)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
 await new Promise((resolve) => setTimeout(resolve, 1000));
 
 const runtime = await page.evaluate(`(() => ({
@@ -40,6 +44,13 @@ const runtime = await page.evaluate(`(() => ({
   remoteAction: document.querySelector("#mf-remote-action")?.innerText,
   widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
   widgetAction: document.querySelector("#mf-widget-action")?.innerText,
+  widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
+  widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
+  widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
+  widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+  widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
+  widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
+  widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
@@ -61,6 +72,10 @@ const network = page.events
     event.method === "Network.responseReceived" ||
     event.method === "Network.loadingFailed"
   )
+  .filter((event) => {
+    const url = event.params.url || event.params.request?.url || event.params.response?.url || "";
+    return !url.startsWith("data:image/");
+  })
   .map((event) => {
     if (event.method === "Network.webSocketCreated") return { method: event.method, url: event.params.url };
     if (event.method === "Network.requestWillBeSent") return { method: event.method, type: event.params.type, url: event.params.request.url };
@@ -89,6 +104,18 @@ if (runtime.remoteScriptSrc !== `${remoteLoopbackUrl}/remoteEntry.js`) {
 if (runtime.widgetScriptSrc !== `${widgetLoopbackUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic widget script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
+  runtime.widgetWorkerScriptStatus !== currentWidgetCopy.workerScriptStatus
+) {
+  throw new Error(`Dynamic widget direct worker policy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.widgetLazyMetric !== currentWidgetCopy.lazyMetric) {
+  throw new Error(`Dynamic widget worker/lazy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
+  throw new Error(`Dynamic widget asset did not load from loopback widget origin: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic remote load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -100,6 +127,39 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      event.status === 200 &&
+      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.includes("widget-lazy-metric")
+  )
+) {
+  throw new Error(`Did not observe loopback widget lazy chunk: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      event.status === 200 &&
+      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.includes("widget-worker")
+  )
+) {
+  throw new Error(`Did not observe loopback widget worker script fetch: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      event.status === 200 &&
+      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.includes("widget-badge.svg")
+  )
+) {
+  throw new Error(`Did not observe loopback widget asset: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`)) {
   throw new Error(`Did not observe direct loopback remote HMR socket: ${JSON.stringify(network, null, 2)}`);
@@ -115,6 +175,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic widget: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic widget worker: ${JSON.stringify(network, null, 2)}`);
 }
 
 await startFreshOverlaySession(page, { name: "dynamic" });
@@ -132,11 +195,24 @@ const widgetSelection = await selectAndAssertFresh(page, {
   selector: "#mf-widget-action",
   expectedText: currentWidgetCopy.action
 });
+const widgetWorkerSelection = await selectAndAssertFresh(page, {
+  selector: "#mf-widget-worker-result",
+  expectedText: currentWidgetCopy.workerResult
+});
+const widgetDirectWorkerSelection = await selectAndAssertFresh(page, {
+  selector: "#mf-widget-direct-worker-policy",
+  expectedText: currentWidgetCopy.directWorkerPolicy
+});
 const store = await storeSummary(page);
-if (!store.allXml.includes(currentRemoteCopy.action) || !store.allXml.includes(currentWidgetCopy.action)) {
+if (
+  !store.allXml.includes(currentRemoteCopy.action) ||
+  !store.allXml.includes(currentWidgetCopy.action) ||
+  !store.allXml.includes(currentWidgetCopy.workerResult) ||
+  !store.allXml.includes(currentWidgetCopy.directWorkerPolicy)
+) {
   throw new Error(
     `Dynamic remote selected XML missed remote/widget action: ${JSON.stringify(
-      { remoteSelection, widgetSelection, store },
+      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, store },
       null,
       2
     )}`

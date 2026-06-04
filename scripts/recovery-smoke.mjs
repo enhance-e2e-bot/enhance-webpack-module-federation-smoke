@@ -52,11 +52,27 @@ if (mode === "down") {
   })()`, 20000);
   await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  await page.waitFor(`(() => {
+    const directWorkerPolicy = document.querySelector("#mf-widget-direct-worker-policy")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.directWorkerPolicy))}.includes(directWorkerPolicy);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const workerScriptStatus = document.querySelector("#mf-widget-worker-script-status")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.workerScriptStatus))}.includes(workerScriptStatus);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const workerResult = document.querySelector("#mf-widget-worker-result")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.workerResult))}.includes(workerResult);
+  })()`, 20000);
   const recovered = await page.evaluate(`({
     title: document.title,
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
     widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+    widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
+    widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
+    widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
+    widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -66,8 +82,18 @@ if (mode === "down") {
     hasStatusText: document.body.innerText.includes("Dev server is not reachable"),
     hasBackendSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)})
   })`);
+  const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === recovered.widgetHeading);
   if (recovered.hasStatusText || recovered.hasBackendSecret || !recovered.overlayPresent) {
     throw new Error(`Recovery failed: ${JSON.stringify(recovered, null, 2)}`);
+  }
+  if (
+    !expectedWidget ||
+    recovered.widgetDirectWorkerPolicy !== expectedWidget.directWorkerPolicy ||
+    recovered.widgetWorkerScriptStatus !== expectedWidget.workerScriptStatus ||
+    recovered.widgetWorkerResult !== expectedWidget.workerResult ||
+    recovered.widgetLazyMetric !== expectedWidget.lazyMetric
+  ) {
+    throw new Error(`Recovered nested widget state mismatch: ${JSON.stringify(recovered, null, 2)}`);
   }
   page.close();
   console.log(JSON.stringify({ recovered }, null, 2));

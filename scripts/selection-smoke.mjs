@@ -70,6 +70,11 @@ selections.push(await select("#mf-widget-action", expectedWidget.action));
 selections.push(await select("[data-testid='mf-widget-duplicate-action']", expectedWidget.duplicateSecond, 1));
 selections.push(await select("#mf-widget-portal-action", expectedWidget.portalAction));
 selections.push(await select("#mf-widget-backend-profile", "real backend federation widget profile"));
+selections.push(await select("#mf-widget-direct-worker-policy", expectedWidget.directWorkerPolicy));
+selections.push(await select("#mf-widget-worker-script-status", expectedWidget.workerScriptStatus));
+selections.push(await select("#mf-widget-worker-result", expectedWidget.workerResult));
+selections.push(await select("#mf-widget-lazy-metric", expectedWidget.lazyMetric));
+selections.push(await select("#mf-widget-asset-caption", "widget asset loaded from federation remote"));
 
 const dialogButton = await targetRect(page, "#mf-remote-dialog-open");
 await ensureInspectorOff(page);

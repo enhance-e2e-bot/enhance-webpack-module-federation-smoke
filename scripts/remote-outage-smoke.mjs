@@ -88,6 +88,18 @@ if (mode === "down") {
   })()`, 25000);
   await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  await page.waitFor(`(() => {
+    const directWorkerPolicy = document.querySelector("#mf-widget-direct-worker-policy")?.innerText;
+    return ${JSON.stringify([currentWidgetCopy.directWorkerPolicy, nextWidgetCopy.directWorkerPolicy])}.includes(directWorkerPolicy);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const workerScriptStatus = document.querySelector("#mf-widget-worker-script-status")?.innerText;
+    return ${JSON.stringify([currentWidgetCopy.workerScriptStatus, nextWidgetCopy.workerScriptStatus])}.includes(workerScriptStatus);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const workerResult = document.querySelector("#mf-widget-worker-result")?.innerText;
+    return ${JSON.stringify([currentWidgetCopy.workerResult, nextWidgetCopy.workerResult])}.includes(workerResult);
+  })()`, 20000);
   await new Promise((resolve) => setTimeout(resolve, 1000));
 
   const runtime = await page.evaluate(`(() => ({
@@ -98,6 +110,10 @@ if (mode === "down") {
     remoteAction: document.querySelector("#mf-remote-action")?.innerText,
     widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
     widgetAction: document.querySelector("#mf-widget-action")?.innerText,
+    widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
+    widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
+    widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
+    widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
     hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
@@ -118,6 +134,10 @@ if (mode === "down") {
       event.method === "Network.responseReceived" ||
       event.method === "Network.loadingFailed"
     )
+    .filter((event) => {
+      const url = event.params.url || event.params.request?.url || event.params.response?.url || "";
+      return !url.startsWith("data:image/");
+    })
     .map((event) => {
       if (event.method === "Network.webSocketCreated") return { method: event.method, url: event.params.url };
       if (event.method === "Network.requestWillBeSent") return { method: event.method, type: event.params.type, url: event.params.request.url };
@@ -142,6 +162,15 @@ if (mode === "down") {
   if (!runtime.overlayPresent || runtime.remoteErrorPanelPresent || runtime.bodyHasDevServerStatus || !expectedRemote || !expectedWidget) {
     throw new Error(`Remote did not recover cleanly: ${JSON.stringify(runtime, null, 2)}`);
   }
+  if (runtime.widgetWorkerResult !== expectedWidget.workerResult || runtime.widgetLazyMetric !== expectedWidget.lazyMetric) {
+    throw new Error(`Recovered nested widget worker/lazy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (
+    runtime.widgetDirectWorkerPolicy !== expectedWidget.directWorkerPolicy ||
+    runtime.widgetWorkerScriptStatus !== expectedWidget.workerScriptStatus
+  ) {
+    throw new Error(`Recovered nested widget direct worker policy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+  }
   if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
     throw new Error(`Recovered remote load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
   }
@@ -160,6 +189,9 @@ if (mode === "down") {
   if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
     throw new Error(`Recovered widget backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
   }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
+    throw new Error(`Recovered widget worker backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
+  }
 
   await startFreshOverlaySession(page, { name: "remote-recover" });
   await page.waitFor(`(() => {
@@ -175,6 +207,8 @@ if (mode === "down") {
   await minimizeOverlayChat(page);
   const selection = await selectAndAssertFresh(page, { selector: "#mf-remote-action", expectedText: expectedRemote.action });
   await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expectedWidget.action });
+  await selectAndAssertFresh(page, { selector: "#mf-widget-direct-worker-policy", expectedText: expectedWidget.directWorkerPolicy });
+  await selectAndAssertFresh(page, { selector: "#mf-widget-worker-result", expectedText: expectedWidget.workerResult });
   await ensureInspectorOff(page);
   page.close();
   console.log(JSON.stringify({ runtime, selection: selection.rect }, null, 2));

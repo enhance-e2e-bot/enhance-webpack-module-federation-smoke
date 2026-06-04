@@ -2,6 +2,7 @@ import {
   backendHostSecret,
   backendRemoteSecret,
   backendWidgetSecret,
+  backendWidgetWorkerSecret,
   backendUrl,
   connectPreview,
   currentHostCopy,
@@ -23,6 +24,10 @@ await page.send("Page.reload", { ignoreCache: true });
 await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.innerText === ${JSON.stringify(currentWidgetCopy.directWorkerPolicy)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(currentWidgetCopy.workerScriptStatus)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(currentWidgetCopy.workerResult)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
@@ -42,6 +47,13 @@ const runtime = await page.evaluate(`(() => {
     widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
     widgetAction: document.querySelector("#mf-widget-action")?.innerText,
     widgetPortalAction: document.querySelector("#mf-widget-portal-action")?.innerText,
+    widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
+    widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
+    widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
+    widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+    widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
+    widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
+    widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -58,6 +70,7 @@ const runtime = await page.evaluate(`(() => {
     bodyHasBackendHostSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)}),
     bodyHasBackendRemoteSecret: document.body.innerText.includes(${JSON.stringify(backendRemoteSecret)}),
     bodyHasBackendWidgetSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetSecret)}),
+    bodyHasBackendWidgetWorkerSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetWorkerSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
     bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
     bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)})
@@ -65,13 +78,20 @@ const runtime = await page.evaluate(`(() => {
 })()`);
 
 const network = page.events
-  .filter((event) => event.method === "Network.webSocketCreated" || event.method === "Network.responseReceived" || event.method === "Network.loadingFailed")
+  .filter(
+    (event) =>
+      event.method === "Network.webSocketCreated" ||
+      event.method === "Network.requestWillBeSent" ||
+      event.method === "Network.responseReceived" ||
+      event.method === "Network.loadingFailed"
+  )
   .filter((event) => {
-    const url = event.params.url || event.params.response?.url || "";
+    const url = event.params.url || event.params.request?.url || event.params.response?.url || "";
     return !url.startsWith("data:image/");
   })
   .map((event) => {
     if (event.method === "Network.webSocketCreated") return { method: event.method, url: event.params.url };
+    if (event.method === "Network.requestWillBeSent") return { method: event.method, type: event.params.type, url: event.params.request.url };
     if (event.method === "Network.responseReceived") {
       return {
         method: event.method,
@@ -96,6 +116,7 @@ if (
   runtime.bodyHasBackendHostSecret ||
   runtime.bodyHasBackendRemoteSecret ||
   runtime.bodyHasBackendWidgetSecret ||
+  runtime.bodyHasBackendWidgetWorkerSecret ||
   runtime.bodyHasHostSourceMapSecret ||
   runtime.bodyHasRemoteSourceMapSecret ||
   runtime.bodyHasWidgetSourceMapSecret
@@ -111,6 +132,21 @@ if (runtime.remotePanelBorder !== currentRemoteCopy.remotePanelBorder) {
 if (runtime.widgetPanelBorder !== currentWidgetCopy.widgetPanelBorder) {
   throw new Error(`Widget CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
+  runtime.widgetWorkerScriptStatus !== currentWidgetCopy.workerScriptStatus
+) {
+  throw new Error(`Widget direct worker policy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.widgetLazyMetric !== currentWidgetCopy.lazyMetric) {
+  throw new Error(`Widget worker/lazy output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
+  throw new Error(`Widget asset did not render: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (!runtime.widgetAssetSrc.startsWith(`${widgetUrl}/`) && !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
+  throw new Error(`Widget asset loaded from wrong origin: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
   throw new Error(`Did not observe bridged host HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
@@ -121,6 +157,36 @@ if (!network.some((event) => event.method === "Network.responseReceived" && remo
 const widgetEntryUrls = [`${widgetUrl}/remoteEntry.js`, `${widgetLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && widgetEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe widget remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      (event.url.startsWith(`${widgetUrl}/`) || event.url.startsWith(`${widgetLoopbackUrl}/`)) &&
+      event.url.includes("widget-lazy-metric")
+  )
+) {
+  throw new Error(`Did not observe widget lazy chunk from widget origin: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      (event.url.startsWith(`${widgetUrl}/`) || event.url.startsWith(`${widgetLoopbackUrl}/`)) &&
+      event.url.includes("widget-worker")
+  )
+) {
+  throw new Error(`Did not observe widget worker script fetch from widget origin: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      (event.url.startsWith(`${widgetUrl}/`) || event.url.startsWith(`${widgetLoopbackUrl}/`)) &&
+      event.url.includes("widget-badge.svg")
+  )
+) {
+  throw new Error(`Did not observe widget asset from widget origin: ${JSON.stringify(network, null, 2)}`);
 }
 const remoteHmrUrls = [`${remoteUrl.replace("http://", "ws://")}/ws`, `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`];
 if (!network.some((event) => event.method === "Network.webSocketCreated" && remoteHmrUrls.includes(event.url))) {
@@ -141,6 +207,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
   throw new Error(`Did not observe direct backend widget HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
+  throw new Error(`Did not observe direct backend widget worker HTTP: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

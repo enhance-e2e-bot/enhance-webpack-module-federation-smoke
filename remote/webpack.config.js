@@ -6,9 +6,14 @@ import webpack from "webpack";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
+const remoteExposeMode = process.env.REMOTE_EXPOSE_MODE ?? "normal";
 const strictReact18 = process.env.REMOTE_STRICT_REACT_18 === "1";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
+const exposes =
+  remoteExposeMode === "missing-panel"
+    ? { "./UnexpectedPanel": "./remote/src/RemotePanel.jsx" }
+    : { "./RemotePanel": "./remote/src/RemotePanel.jsx" };
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
@@ -101,9 +106,7 @@ export default {
     new ModuleFederationPlugin({
       name: "remoteFederation",
       filename: "remoteEntry.js",
-      exposes: {
-        "./RemotePanel": "./remote/src/RemotePanel.jsx",
-      },
+      exposes,
       remotes: {
         widgetFederation: dynamicWidget,
       },

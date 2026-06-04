@@ -64,6 +64,11 @@ if (mode === "down") {
     const workerResult = document.querySelector("#mf-widget-worker-result")?.innerText;
     return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.workerResult))}.includes(workerResult);
   })()`, 20000);
+  await page.waitFor(`(() => {
+    const shadowAction = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(shadowAction);
+  })()`, 20000);
+  await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
   const recovered = await page.evaluate(`({
     title: document.title,
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
@@ -73,6 +78,8 @@ if (mode === "down") {
     widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
     widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
     widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+    widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
+    widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -91,7 +98,9 @@ if (mode === "down") {
     recovered.widgetDirectWorkerPolicy !== expectedWidget.directWorkerPolicy ||
     recovered.widgetWorkerScriptStatus !== expectedWidget.workerScriptStatus ||
     recovered.widgetWorkerResult !== expectedWidget.workerResult ||
-    recovered.widgetLazyMetric !== expectedWidget.lazyMetric
+    recovered.widgetLazyMetric !== expectedWidget.lazyMetric ||
+    recovered.widgetShadowAction !== expectedWidget.shadowAction ||
+    recovered.widgetShadowBackend !== expectedWidget.shadowBackend
   ) {
     throw new Error(`Recovered nested widget state mismatch: ${JSON.stringify(recovered, null, 2)}`);
   }

@@ -20,6 +20,8 @@ await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.i
 await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(nextWidgetCopy.workerScriptStatus)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(nextWidgetCopy.workerResult)}`, 25000);
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(nextWidgetCopy.lazyMetric)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(nextWidgetCopy.shadowAction)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(nextWidgetCopy.shadowBackend)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -36,6 +38,8 @@ const runtime = await page.evaluate(`({
   widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
   widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
   widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+  widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
+  widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -59,6 +63,8 @@ if (runtime.widgetDirectWorkerPolicy !== nextWidgetCopy.directWorkerPolicy) thro
 if (runtime.widgetWorkerScriptStatus !== nextWidgetCopy.workerScriptStatus) throw new Error(`Widget worker script status changed after HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetWorkerResult !== nextWidgetCopy.workerResult) throw new Error(`Widget worker did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetLazyMetric !== nextWidgetCopy.lazyMetric) throw new Error(`Widget lazy metric did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetShadowAction !== nextWidgetCopy.shadowAction) throw new Error(`Widget shadow action did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetShadowBackend !== nextWidgetCopy.shadowBackend) throw new Error(`Widget shadow backend not live after HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetPanelBorder !== nextWidgetCopy.widgetPanelBorder) throw new Error(`Widget CSS did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote backend socket not live: ${JSON.stringify(runtime)}`);

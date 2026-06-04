@@ -7,6 +7,87 @@ import "./styles.css";
 const directWorkerBlockedPolicy = "direct remote worker blocked by browser policy";
 const directWorkerConstructedPolicy = "direct remote worker constructed from widget remote";
 const directWorkerScriptFetched = "direct worker script fetched from widget remote";
+const shadowBackendLoading = "loading widget shadow backend";
+
+class FederationWidgetShadowCard extends HTMLElement {
+  static get observedAttributes() {
+    return ["action", "backend-origin"];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.backendLabel = shadowBackendLoading;
+  }
+
+  connectedCallback() {
+    this.loadBackend();
+    this.render();
+  }
+
+  attributeChangedCallback(name, oldValue, newValue) {
+    if (oldValue === newValue) return;
+    if (name === "backend-origin" && this.isConnected) this.loadBackend();
+    this.render();
+  }
+
+  loadBackend() {
+    const backendOrigin = this.getAttribute("backend-origin");
+    if (!backendOrigin) return;
+    fetch(`${backendOrigin}/api/widget-shadow`)
+      .then((response) => response.json())
+      .then((payload) => {
+        this.backendLabel = payload.label;
+        this.render();
+      });
+  }
+
+  render() {
+    if (!this.shadowRoot) return;
+    const action = this.getAttribute("action") || "";
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+        }
+
+        .shadow-card {
+          border: 2px dashed #7b535b;
+          border-radius: 8px;
+          display: grid;
+          gap: 10px;
+          padding: 12px;
+        }
+
+        button {
+          background: #405f6f;
+          border: 0;
+          border-radius: 6px;
+          color: white;
+          cursor: pointer;
+          font: inherit;
+          min-height: 38px;
+          padding: 0 12px;
+        }
+
+        p {
+          background: #f1f5f6;
+          border-radius: 6px;
+          margin: 0;
+          padding: 10px 12px;
+        }
+      </style>
+      <section class="shadow-card" id="mf-widget-shadow-card">
+        <button id="mf-widget-shadow-action" data-testid="mf-widget-shadow-action">${action}</button>
+        <p id="mf-widget-shadow-backend">${this.backendLabel}</p>
+      </section>
+    `;
+  }
+}
+
+if (!customElements.get("mf-widget-shadow-card")) {
+  customElements.define("mf-widget-shadow-card", FederationWidgetShadowCard);
+}
 
 function buildBlobWorkerSource(workerResult) {
   return `
@@ -147,6 +228,11 @@ export default function WidgetBadge({ backendOrigin }) {
         />
         <figcaption id="mf-widget-asset-caption">widget asset loaded from federation remote</figcaption>
       </figure>
+      <mf-widget-shadow-card
+        action={widgetCopy.shadowAction}
+        backend-origin={backendOrigin}
+        id="mf-widget-shadow-host"
+      ></mf-widget-shadow-card>
       {portalHost
         ? createPortal(
             <button className="action secondary" id="mf-widget-portal-action" data-testid="mf-widget:portal/action">

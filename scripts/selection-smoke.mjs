@@ -14,6 +14,7 @@ import {
   nextRemoteCopy,
   nextWidgetCopy,
   selectAndAssertFresh,
+  selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
   targetRect
@@ -35,6 +36,10 @@ await page.waitFor(`(() => {
 await page.waitFor(`(() => {
   const heading = document.querySelector("#mf-widget-heading")?.innerText;
   return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await page.waitFor(`(() => {
+  const action = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
+  return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
 })()`, 15000);
 await startFreshOverlaySession(page, { name: "selection" });
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
@@ -75,6 +80,20 @@ selections.push(await select("#mf-widget-worker-script-status", expectedWidget.w
 selections.push(await select("#mf-widget-worker-result", expectedWidget.workerResult));
 selections.push(await select("#mf-widget-lazy-metric", expectedWidget.lazyMetric));
 selections.push(await select("#mf-widget-asset-caption", "widget asset loaded from federation remote"));
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-widget-shadow-host",
+    selector: "#mf-widget-shadow-action",
+    expectedText: expectedWidget.shadowAction
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-widget-shadow-host",
+    selector: "#mf-widget-shadow-backend",
+    expectedText: expectedWidget.shadowBackend
+  })
+);
 
 const dialogButton = await targetRect(page, "#mf-remote-dialog-open");
 await ensureInspectorOff(page);

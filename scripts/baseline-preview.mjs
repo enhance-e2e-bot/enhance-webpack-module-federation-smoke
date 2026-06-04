@@ -1,6 +1,7 @@
 import {
   backendHostSecret,
   backendRemoteSecret,
+  backendWidgetShadowSecret,
   backendWidgetSecret,
   backendWidgetWorkerSecret,
   backendUrl,
@@ -28,6 +29,8 @@ await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.i
 await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(currentWidgetCopy.workerScriptStatus)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(currentWidgetCopy.workerResult)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
@@ -51,6 +54,9 @@ const runtime = await page.evaluate(`(() => {
     widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
     widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
     widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+    widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
+    widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
+    widgetShadowHasBackendSecret: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendWidgetShadowSecret)}) === true,
     widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
     widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
     widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -71,6 +77,7 @@ const runtime = await page.evaluate(`(() => {
     bodyHasBackendRemoteSecret: document.body.innerText.includes(${JSON.stringify(backendRemoteSecret)}),
     bodyHasBackendWidgetSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetSecret)}),
     bodyHasBackendWidgetWorkerSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetWorkerSecret)}),
+    bodyHasBackendWidgetShadowSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetShadowSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
     bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
     bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)})
@@ -117,6 +124,8 @@ if (
   runtime.bodyHasBackendRemoteSecret ||
   runtime.bodyHasBackendWidgetSecret ||
   runtime.bodyHasBackendWidgetWorkerSecret ||
+  runtime.bodyHasBackendWidgetShadowSecret ||
+  runtime.widgetShadowHasBackendSecret ||
   runtime.bodyHasHostSourceMapSecret ||
   runtime.bodyHasRemoteSourceMapSecret ||
   runtime.bodyHasWidgetSourceMapSecret
@@ -140,6 +149,9 @@ if (
 }
 if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.widgetLazyMetric !== currentWidgetCopy.lazyMetric) {
   throw new Error(`Widget worker/lazy output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.widgetShadowAction !== currentWidgetCopy.shadowAction || runtime.widgetShadowBackend !== currentWidgetCopy.shadowBackend) {
+  throw new Error(`Widget shadow output mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
   throw new Error(`Widget asset did not render: ${JSON.stringify(runtime, null, 2)}`);
@@ -210,6 +222,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
   throw new Error(`Did not observe direct backend widget worker HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-shadow`)) {
+  throw new Error(`Did not observe direct backend widget shadow HTTP: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

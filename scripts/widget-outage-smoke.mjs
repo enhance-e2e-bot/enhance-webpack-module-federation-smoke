@@ -11,6 +11,7 @@ import {
   nextRemoteCopy,
   nextWidgetCopy,
   selectAndAssertFresh,
+  selectShadowAndAssertFresh,
   startFreshOverlaySession,
   targetRect,
   widgetLoopbackUrl,
@@ -96,6 +97,11 @@ if (mode === "down") {
     const workerResult = document.querySelector("#mf-widget-worker-result")?.innerText;
     return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.workerResult))}.includes(workerResult);
   })()`, 20000);
+  await page.waitFor(`(() => {
+    const shadowAction = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(shadowAction);
+  })()`, 20000);
+  await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
   await new Promise((resolve) => setTimeout(resolve, 1000));
 
   const runtime = await page.evaluate(`(() => ({
@@ -106,6 +112,8 @@ if (mode === "down") {
     widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
     widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
     widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+    widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
+    widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
     widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
     widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
     widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -155,6 +163,9 @@ if (mode === "down") {
   if (runtime.widgetWorkerResult !== expectedWidget.workerResult || runtime.widgetLazyMetric !== expectedWidget.lazyMetric) {
     throw new Error(`Widget worker/lazy did not recover cleanly: ${JSON.stringify(runtime, null, 2)}`);
   }
+  if (runtime.widgetShadowAction !== expectedWidget.shadowAction || runtime.widgetShadowBackend !== expectedWidget.shadowBackend) {
+    throw new Error(`Widget shadow did not recover cleanly: ${JSON.stringify(runtime, null, 2)}`);
+  }
   if (
     runtime.widgetDirectWorkerPolicy !== expectedWidget.directWorkerPolicy ||
     runtime.widgetWorkerScriptStatus !== expectedWidget.workerScriptStatus
@@ -176,6 +187,9 @@ if (mode === "down") {
   if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
     throw new Error(`Recovered widget worker backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
   }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-shadow`)) {
+    throw new Error(`Recovered widget shadow backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
+  }
 
   await startFreshOverlaySession(page, { name: "widget-recover" });
   await page.waitFor(`(() => {
@@ -188,6 +202,11 @@ if (mode === "down") {
   const selection = await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expectedWidget.action });
   await selectAndAssertFresh(page, { selector: "#mf-widget-direct-worker-policy", expectedText: expectedWidget.directWorkerPolicy });
   await selectAndAssertFresh(page, { selector: "#mf-widget-worker-result", expectedText: expectedWidget.workerResult });
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-widget-shadow-host",
+    selector: "#mf-widget-shadow-action",
+    expectedText: expectedWidget.shadowAction
+  });
   await ensureInspectorOff(page);
   page.close();
   console.log(JSON.stringify({ runtime, selection: selection.rect }, null, 2));

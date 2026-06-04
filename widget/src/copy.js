@@ -1,10 +1,11 @@
 // source-map-only-federation-widget-secret-durable
 export const widgetCopy = {
-  heading: "polished federation widget heading 2026-06-05",
-  action: "Polished federation widget action 2026-06-05",
-  duplicateFirst: "Polished federation widget duplicate first 2026-06-05",
-  duplicateSecond: "Polished federation widget duplicate second 2026-06-05",
-  portalAction: "Polished federation widget portal action 2026-06-05",
-  workerResult: "Polished federation widget worker result 2026-06-05",
-  lazyMetric: "Polished federation widget lazy metric 2026-06-05",
+  heading: "precise federation widget heading 2026-06-05",
+  action: "Precise federation widget action 2026-06-05",
+  duplicateFirst: "Precise federation widget duplicate first 2026-06-05",
+  duplicateSecond: "Precise federation widget duplicate second 2026-06-05",
+  portalAction: "Precise federation widget portal action 2026-06-05",
+  workerResult: "Precise federation widget worker result 2026-06-05",
+  lazyMetric: "Precise federation widget lazy metric 2026-06-05",
+  shadowAction: "Precise federation widget shadow action 2026-06-05",
 };

@@ -17,47 +17,13 @@ export const backendHostSecret = `backend-secret-federation-host-${backendPort}`
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
 export const backendWidgetWorkerSecret = `backend-secret-federation-widget-worker-${backendPort}`;
+export const backendWidgetShadowSecret = `backend-secret-federation-widget-shadow-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 
 export const currentHostCopy = {
-  heading: "precise federation host heading 2026-06-05",
-  action: "Precise federation host action 2026-06-05",
-  duplicateFirst: "Precise federation host duplicate first 2026-06-05",
-  duplicateSecond: "Precise federation host duplicate second 2026-06-05",
-  generatedAction: "Precise federation host generated action 2026-06-05",
-  callbackAction: "Precise federation OAuth action 2026-06-05",
-  rootBackground: "rgb(244, 240, 248)",
-  hostPanelBorder: "rgb(74, 96, 121)"
-};
-
-export const currentRemoteCopy = {
-  heading: "polished federation remote heading 2026-06-05",
-  action: "Polished federation remote action 2026-06-05",
-  duplicateFirst: "Polished federation remote duplicate first 2026-06-05",
-  duplicateSecond: "Polished federation remote duplicate second 2026-06-05",
-  dialogAction: "Polished federation remote dialog action 2026-06-05",
-  popoverAction: "Polished federation remote popover action 2026-06-05",
-  portalAction: "Polished federation remote portal action 2026-06-05",
-  remotePanelBorder: "rgb(79, 118, 95)"
-};
-
-export const currentWidgetCopy = {
-  heading: "polished federation widget heading 2026-06-05",
-  action: "Polished federation widget action 2026-06-05",
-  duplicateFirst: "Polished federation widget duplicate first 2026-06-05",
-  duplicateSecond: "Polished federation widget duplicate second 2026-06-05",
-  portalAction: "Polished federation widget portal action 2026-06-05",
-  directWorkerPolicy: "direct remote worker blocked by browser policy",
-  workerScriptStatus: "direct worker script fetched from widget remote",
-  workerResult: "Polished federation widget worker result 2026-06-05: real backend federation widget worker",
-  lazyMetric: "Polished federation widget lazy metric 2026-06-05",
-  widgetPanelBorder: "rgb(106, 87, 68)"
-};
-
-export const nextHostCopy = {
   heading: "steady federation host heading 2026-06-05",
   action: "Steady federation host action 2026-06-05",
   duplicateFirst: "Steady federation host duplicate first 2026-06-05",
@@ -68,7 +34,7 @@ export const nextHostCopy = {
   hostPanelBorder: "rgb(111, 75, 66)"
 };
 
-export const nextRemoteCopy = {
+export const currentRemoteCopy = {
   heading: "precise federation remote heading 2026-06-05",
   action: "Precise federation remote action 2026-06-05",
   duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
@@ -79,7 +45,7 @@ export const nextRemoteCopy = {
   remotePanelBorder: "rgb(123, 83, 91)"
 };
 
-export const nextWidgetCopy = {
+export const currentWidgetCopy = {
   heading: "precise federation widget heading 2026-06-05",
   action: "Precise federation widget action 2026-06-05",
   duplicateFirst: "Precise federation widget duplicate first 2026-06-05",
@@ -89,7 +55,46 @@ export const nextWidgetCopy = {
   workerScriptStatus: "direct worker script fetched from widget remote",
   workerResult: "Precise federation widget worker result 2026-06-05: real backend federation widget worker",
   lazyMetric: "Precise federation widget lazy metric 2026-06-05",
+  shadowAction: "Precise federation widget shadow action 2026-06-05",
+  shadowBackend: "real backend federation widget shadow",
   widgetPanelBorder: "rgb(63, 111, 108)"
+};
+
+export const nextHostCopy = {
+  heading: "resolved federation host heading 2026-06-05",
+  action: "Resolved federation host action 2026-06-05",
+  duplicateFirst: "Resolved federation host duplicate first 2026-06-05",
+  duplicateSecond: "Resolved federation host duplicate second 2026-06-05",
+  generatedAction: "Resolved federation host generated action 2026-06-05",
+  callbackAction: "Resolved federation OAuth action 2026-06-05",
+  rootBackground: "rgb(247, 242, 235)",
+  hostPanelBorder: "rgb(69, 94, 101)"
+};
+
+export const nextRemoteCopy = {
+  heading: "resolved federation remote heading 2026-06-05",
+  action: "Resolved federation remote action 2026-06-05",
+  duplicateFirst: "Resolved federation remote duplicate first 2026-06-05",
+  duplicateSecond: "Resolved federation remote duplicate second 2026-06-05",
+  dialogAction: "Resolved federation remote dialog action 2026-06-05",
+  popoverAction: "Resolved federation remote popover action 2026-06-05",
+  portalAction: "Resolved federation remote portal action 2026-06-05",
+  remotePanelBorder: "rgb(67, 86, 128)"
+};
+
+export const nextWidgetCopy = {
+  heading: "resolved federation widget heading 2026-06-05",
+  action: "Resolved federation widget action 2026-06-05",
+  duplicateFirst: "Resolved federation widget duplicate first 2026-06-05",
+  duplicateSecond: "Resolved federation widget duplicate second 2026-06-05",
+  portalAction: "Resolved federation widget portal action 2026-06-05",
+  directWorkerPolicy: "direct remote worker blocked by browser policy",
+  workerScriptStatus: "direct worker script fetched from widget remote",
+  workerResult: "Resolved federation widget worker result 2026-06-05: real backend federation widget worker",
+  lazyMetric: "Resolved federation widget lazy metric 2026-06-05",
+  shadowAction: "Resolved federation widget shadow action 2026-06-05",
+  shadowBackend: "real backend federation widget shadow",
+  widgetPanelBorder: "rgb(112, 70, 104)"
 };
 
 export class CdpClient {
@@ -284,6 +289,45 @@ export async function targetRect(page, selector, index = 0) {
   })()`);
 }
 
+export async function shadowTargetRect(page, { hostSelector, selector, index = 0 }) {
+  return await page.evaluate(`(() => {
+    const host = document.querySelector(${JSON.stringify(hostSelector)});
+    const root = host?.shadowRoot;
+    const nodes = root ? [...root.querySelectorAll(${JSON.stringify(selector)})] : [];
+    const node = nodes[${index}];
+    if (!host || !root || !node) return null;
+    host.scrollIntoView({ block: "center", inline: "center" });
+    node.scrollIntoView({ block: "center", inline: "center" });
+    const rect = node.getBoundingClientRect();
+    const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    const documentHit = document.elementFromPoint(center.x, center.y);
+    const shadowHit = root.elementFromPoint(center.x, center.y);
+    return {
+      hostSelector: ${JSON.stringify(hostSelector)},
+      selector: ${JSON.stringify(selector)},
+      index: ${index},
+      text: node.innerText || node.textContent || node.getAttribute("aria-label") || "",
+      tag: node.tagName,
+      id: node.id,
+      testId: node.getAttribute("data-testid"),
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      center,
+      documentHit: documentHit ? {
+        tag: documentHit.tagName,
+        id: documentHit.id,
+        text: documentHit.innerText || documentHit.textContent || documentHit.getAttribute("aria-label") || "",
+        testId: documentHit.getAttribute("data-testid")
+      } : null,
+      shadowHit: shadowHit ? {
+        tag: shadowHit.tagName,
+        id: shadowHit.id,
+        text: shadowHit.innerText || shadowHit.textContent || shadowHit.getAttribute("aria-label") || "",
+        testId: shadowHit.getAttribute("data-testid")
+      } : null
+    };
+  })()`);
+}
+
 export async function storeSummary(page) {
   return await page.evaluate(`(() => {
     const secrets = ${JSON.stringify([
@@ -291,6 +335,7 @@ export async function storeSummary(page) {
       backendRemoteSecret,
       backendWidgetSecret,
       backendWidgetWorkerSecret,
+      backendWidgetShadowSecret,
       backendFormSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,
@@ -384,6 +429,16 @@ export async function startFreshOverlaySession(page, { name = "smoke" } = {}) {
 export async function selectAndAssertFresh(page, { selector, expectedText, index = 0, timeoutMs = 4000 }) {
   const rect = await targetRect(page, selector, index);
   if (!rect) throw new Error(`Missing target ${selector}`);
+  return await selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label: selector });
+}
+
+export async function selectShadowAndAssertFresh(page, { hostSelector, selector, expectedText, index = 0, timeoutMs = 4000 }) {
+  const rect = await shadowTargetRect(page, { hostSelector, selector, index });
+  if (!rect) throw new Error(`Missing shadow target ${hostSelector} ${selector}`);
+  return await selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label: `${hostSelector} ${selector}` });
+}
+
+async function selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label }) {
   const before = await storeSummary(page);
   const beforeIds = new Set(before.contextPills.map((pill) => pill.id));
   await clickAt(page, rect.center.x, rect.center.y);
@@ -399,7 +454,7 @@ export async function selectAndAssertFresh(page, { selector, expectedText, index
   }
   if (!selectedPill?.xml?.includes(expectedText)) {
     throw new Error(
-      `Newest selected XML missing ${expectedText}: ${JSON.stringify({ selector, rect, selectedPill, store }, null, 2)}`
+      `Newest selected XML missing ${expectedText}: ${JSON.stringify({ label, rect, selectedPill, store }, null, 2)}`
     );
   }
   if (store.leakedSecrets.length > 0) {

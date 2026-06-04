@@ -78,6 +78,14 @@ const server = Bun.serve({
       });
     }
 
+    if (url.pathname === "/api/widget-shadow") {
+      return json(request, {
+        label: "real backend federation widget shadow",
+        detail: "real backend federation widget shadow detail",
+        secret: secret("backend-secret-federation-widget-shadow"),
+      });
+    }
+
     if (url.pathname === "/api/form" && request.method === "POST") {
       const body = await request.text();
       return json(request, {

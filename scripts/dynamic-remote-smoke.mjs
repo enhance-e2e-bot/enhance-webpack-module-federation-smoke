@@ -10,6 +10,7 @@ import {
   minimizeOverlayChat,
   remoteLoopbackUrl,
   selectAndAssertFresh,
+  selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
   widgetLoopbackUrl
@@ -34,6 +35,8 @@ await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.i
 await page.waitFor(`document.querySelector("#mf-widget-worker-script-status")?.innerText === ${JSON.stringify(currentWidgetCopy.workerScriptStatus)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(currentWidgetCopy.workerResult)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
 await new Promise((resolve) => setTimeout(resolve, 1000));
 
 const runtime = await page.evaluate(`(() => ({
@@ -48,6 +51,8 @@ const runtime = await page.evaluate(`(() => ({
   widgetWorkerScriptStatus: document.querySelector("#mf-widget-worker-script-status")?.innerText,
   widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
   widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
+  widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
+  widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
   widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
   widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -112,6 +117,9 @@ if (
 }
 if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.widgetLazyMetric !== currentWidgetCopy.lazyMetric) {
   throw new Error(`Dynamic widget worker/lazy mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.widgetShadowAction !== currentWidgetCopy.shadowAction || runtime.widgetShadowBackend !== currentWidgetCopy.shadowBackend) {
+  throw new Error(`Dynamic widget shadow mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Dynamic widget asset did not load from loopback widget origin: ${JSON.stringify(runtime, null, 2)}`);
@@ -179,6 +187,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-worker`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic widget worker: ${JSON.stringify(network, null, 2)}`);
 }
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-shadow`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic widget shadow: ${JSON.stringify(network, null, 2)}`);
+}
 
 await startFreshOverlaySession(page, { name: "dynamic" });
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 15000);
@@ -203,16 +214,22 @@ const widgetDirectWorkerSelection = await selectAndAssertFresh(page, {
   selector: "#mf-widget-direct-worker-policy",
   expectedText: currentWidgetCopy.directWorkerPolicy
 });
+const widgetShadowSelection = await selectShadowAndAssertFresh(page, {
+  hostSelector: "#mf-widget-shadow-host",
+  selector: "#mf-widget-shadow-action",
+  expectedText: currentWidgetCopy.shadowAction
+});
 const store = await storeSummary(page);
 if (
   !store.allXml.includes(currentRemoteCopy.action) ||
   !store.allXml.includes(currentWidgetCopy.action) ||
   !store.allXml.includes(currentWidgetCopy.workerResult) ||
-  !store.allXml.includes(currentWidgetCopy.directWorkerPolicy)
+  !store.allXml.includes(currentWidgetCopy.directWorkerPolicy) ||
+  !store.allXml.includes(currentWidgetCopy.shadowAction)
 ) {
   throw new Error(
     `Dynamic remote selected XML missed remote/widget action: ${JSON.stringify(
-      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, store },
+      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, widgetShadowSelection, store },
       null,
       2
     )}`

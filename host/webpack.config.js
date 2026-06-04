@@ -8,6 +8,47 @@ const backendPort = process.env.BACKEND_PORT ?? "8541";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
 const { ModuleFederationPlugin } = webpack.container;
+const dynamicRemote = `promise new Promise((resolve, reject) => {
+  const params = new URLSearchParams(window.location.search);
+  const remoteBase = (window.__MF_REMOTE_URL__ || params.get("remote") || "http://localhost:${remotePort}").replace(/\\/$/, "");
+  const remoteEntryUrl = remoteBase + "/remoteEntry.js";
+  window.__mfRemoteLoads = window.__mfRemoteLoads || [];
+  window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
+  const existing = document.querySelector("script[data-dynamic-federation-remote='remoteFederation'][src='" + remoteEntryUrl + "']");
+  function resolveContainer() {
+    const container = window.remoteFederation;
+    if (!container) {
+      const missing = { status: "missing-container", url: remoteEntryUrl, at: Date.now() };
+      window.__mfRemoteLoads.push(missing);
+      reject(new Error("remote container missing " + remoteEntryUrl));
+      return;
+    }
+    window.__mfRemoteLoads.push({ status: "loaded", url: remoteEntryUrl, at: Date.now() });
+    resolve({
+      get: (request) => container.get(request),
+      init: (shareScope) => {
+        if (!container.__enhanceMfInit) container.__enhanceMfInit = container.init(shareScope);
+        return container.__enhanceMfInit;
+      },
+    });
+  }
+  if (existing) {
+    existing.addEventListener("load", resolveContainer, { once: true });
+    existing.addEventListener("error", () => reject(new Error("remoteEntry load failed " + remoteEntryUrl)), { once: true });
+    if (window.remoteFederation) resolveContainer();
+    return;
+  }
+  const script = document.createElement("script");
+  script.src = remoteEntryUrl;
+  script.async = true;
+  script.dataset.dynamicFederationRemote = "remoteFederation";
+  script.onload = resolveContainer;
+  script.onerror = () => {
+    window.__mfRemoteLoads.push({ status: "error", url: remoteEntryUrl, at: Date.now() });
+    reject(new Error("remoteEntry load failed " + remoteEntryUrl));
+  };
+  document.head.appendChild(script);
+})`;
 
 export default {
   mode: "development",
@@ -42,7 +83,7 @@ export default {
     new ModuleFederationPlugin({
       name: "hostFederation",
       remotes: {
-        remoteFederation: `remoteFederation@http://localhost:${remotePort}/remoteEntry.js`,
+        remoteFederation: dynamicRemote,
       },
       shared: {
         react: { singleton: true, requiredVersion: false },

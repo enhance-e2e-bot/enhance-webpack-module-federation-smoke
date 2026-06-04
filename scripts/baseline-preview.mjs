@@ -7,6 +7,7 @@ import {
   currentRemoteCopy,
   hostSourceMapSecret,
   remoteSourceMapSecret,
+  remoteLoopbackUrl,
   remoteUrl
 } from "./cdp-utils.mjs";
 
@@ -92,7 +93,8 @@ if (runtime.remotePanelBorder !== currentRemoteCopy.remotePanelBorder) {
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
   throw new Error(`Did not observe bridged host HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${remoteUrl}/remoteEntry.js`)) {
+const remoteEntryUrls = [`${remoteUrl}/remoteEntry.js`, `${remoteLoopbackUrl}/remoteEntry.js`];
+if (!network.some((event) => event.method === "Network.responseReceived" && remoteEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.startsWith(`${backendUrl.replace("http://", "ws://")}/socket`))) {

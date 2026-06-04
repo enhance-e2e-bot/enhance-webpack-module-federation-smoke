@@ -129,6 +129,39 @@ function HostPanel({ backend }) {
   );
 }
 
+class RemoteErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+
+  componentDidCatch(error) {
+    window.__mfRemoteBoundaryError = error instanceof Error ? error.message : String(error);
+  }
+
+  render() {
+    if (this.state.message) {
+      return (
+        <section className="remote-panel remote-error-panel" id="mf-remote-error-panel">
+          <h2 id="mf-remote-error-heading">Remote panel error</h2>
+          <p className="data-row" id="mf-remote-error-detail">
+            {this.state.message}
+          </p>
+          <button className="action danger" id="mf-remote-error-action" onClick={() => location.reload()}>
+            Reload remote
+          </button>
+        </section>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 function Callback() {
   const query = useMemo(() => maskEntries(new URLSearchParams(location.search)), []);
   const hash = useMemo(() => maskEntries(new URLSearchParams(location.hash.slice(1))), []);
@@ -164,9 +197,11 @@ function App() {
       {route === "home" ? (
         <>
           <HostPanel backend={backend} />
-          <Suspense fallback={<p id="mf-remote-fallback">loading remote federation panel</p>}>
-            <RemotePanel backendOrigin={backendOrigin} />
-          </Suspense>
+          <RemoteErrorBoundary>
+            <Suspense fallback={<p id="mf-remote-fallback">loading remote federation panel</p>}>
+              <RemotePanel backendOrigin={backendOrigin} />
+            </Suspense>
+          </RemoteErrorBoundary>
         </>
       ) : null}
     </main>

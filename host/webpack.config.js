@@ -7,11 +7,55 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
+const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const vanillaPort = process.env.VANILLA_PORT ?? "4580";
 const vuePort = process.env.VUE_PORT ?? "4581";
 const sveltePort = process.env.SVELTE_PORT ?? "4582";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const { ModuleFederationPlugin } = webpack.container;
+const hostOrigins = [`http://localhost:${hostPort}`, `http://127.0.0.1:${hostPort}`];
+const remoteOrigins = [
+  `http://localhost:${remotePort}`,
+  `http://127.0.0.1:${remotePort}`,
+  `http://localhost:${widgetPort}`,
+  `http://127.0.0.1:${widgetPort}`,
+  `http://localhost:${vanillaPort}`,
+  `http://127.0.0.1:${vanillaPort}`,
+  `http://localhost:${vuePort}`,
+  `http://127.0.0.1:${vuePort}`,
+  `http://localhost:${sveltePort}`,
+  `http://127.0.0.1:${sveltePort}`,
+];
+const backendOrigins = [`http://localhost:${backendPort}`, `http://127.0.0.1:${backendPort}`];
+const websocketOrigins = [
+  `ws://localhost:${hostPort}`,
+  `ws://127.0.0.1:${hostPort}`,
+  `ws://localhost:${remotePort}`,
+  `ws://127.0.0.1:${remotePort}`,
+  `ws://localhost:${widgetPort}`,
+  `ws://127.0.0.1:${widgetPort}`,
+  `ws://localhost:${vanillaPort}`,
+  `ws://127.0.0.1:${vanillaPort}`,
+  `ws://localhost:${vuePort}`,
+  `ws://127.0.0.1:${vuePort}`,
+  `ws://localhost:${sveltePort}`,
+  `ws://127.0.0.1:${sveltePort}`,
+  `ws://localhost:${backendPort}`,
+  `ws://127.0.0.1:${backendPort}`,
+];
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-eval' 'unsafe-inline' ${remoteOrigins.join(" ")}`,
+  `connect-src 'self' ${hostOrigins.join(" ")} ${remoteOrigins.join(" ")} ${backendOrigins.join(" ")} ${websocketOrigins.join(" ")}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: ${remoteOrigins.join(" ")}`,
+  "font-src 'self' data:",
+  `frame-src 'self' http://127.0.0.1:${vanillaPort}`,
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
@@ -193,6 +237,9 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    headers: {
+      "Content-Security-Policy": contentSecurityPolicy,
+    },
     historyApiFallback: true,
     hot: true,
     static: path.resolve(__dirname, "public"),

@@ -19,6 +19,7 @@ import {
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
+  hostUrl,
   hostPort,
   hostSourceMapSecret,
   iframeSourceMapSecret,
@@ -79,6 +80,7 @@ const runtime = await page.evaluate(`(() => {
   return {
     title: document.title,
     url: location.href,
+    cspViolations: window.__mfCspViolations || [],
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
     hostAction: document.querySelector("#mf-host-action")?.innerText,
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
@@ -179,6 +181,7 @@ const network = page.events
       return {
         method: event.method,
         type: event.params.type,
+        headers: event.params.response.headers,
         status: event.params.response.status,
         url: event.params.response.url
       };
@@ -195,6 +198,33 @@ if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Fe
   throw new Error(`Unexpected title: ${runtime.title}`);
 }
 if (!runtime.overlayPresent) throw new Error("Overlay is missing");
+if (runtime.cspViolations.length > 0) {
+  throw new Error(`CSP violations were recorded: ${JSON.stringify(runtime.cspViolations, null, 2)}`);
+}
+function headerValue(headers, name) {
+  const expected = name.toLowerCase();
+  const entry = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === expected);
+  return entry?.[1] || "";
+}
+const documentResponse = network.find(
+  (event) => event.method === "Network.responseReceived" && event.type === "Document" && event.url.startsWith(hostUrl)
+);
+const documentCsp = headerValue(documentResponse?.headers, "Content-Security-Policy");
+if (!documentCsp.includes("default-src 'self'") || !documentCsp.includes(remoteUrl) || !documentCsp.includes(backendUrl)) {
+  throw new Error(`Host CSP header did not preserve app origins: ${JSON.stringify({ documentCsp, documentResponse }, null, 2)}`);
+}
+const requiredEnhanceCspOrigins = [
+  "overlay.localhost",
+  "desktop.enhancelabs.ai",
+  "tomato.enhancelabs.ai",
+  "cheese.enhancelabs.ai"
+];
+const missingEnhanceCspOrigins = requiredEnhanceCspOrigins.filter((origin) => !documentCsp.includes(origin));
+if (missingEnhanceCspOrigins.length > 0) {
+  throw new Error(
+    `Host CSP header was not expanded for Enhance origins: ${JSON.stringify({ missingEnhanceCspOrigins, documentCsp, documentResponse }, null, 2)}`
+  );
+}
 if (
   runtime.bodyHasBackendHostSecret ||
   runtime.bodyHasBackendRemoteSecret ||

@@ -35,53 +35,59 @@ const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
 const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
 const vueCopyOptions = [currentVueCopy, nextVueCopy];
 const svelteCopyOptions = [currentSvelteCopy, nextSvelteCopy];
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-host-heading")?.innerText;
-  return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-remote-heading")?.innerText;
-  return ${JSON.stringify(remoteCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-widget-heading")?.innerText;
-  return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const action = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
-  return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-vanilla-heading")?.innerText;
-  return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const action = document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText;
-  return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText;
-  return ${JSON.stringify(vueCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const action = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText;
-  return ${JSON.stringify(vueCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const heading = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText;
-  return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.heading))}.includes(heading);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const action = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText;
-  return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
-})()`, 15000);
-await page.waitFor(`(() => {
-  const action = document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText;
-  return ${JSON.stringify(hostCopyOptions.map((copy) => copy.iframeAction))}.includes(action);
-})()`, 15000);
+
+async function waitForFederationReady() {
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-host-heading")?.innerText;
+    return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-remote-heading")?.innerText;
+    return ${JSON.stringify(remoteCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const action = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-vanilla-heading")?.innerText;
+    return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const action = document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText;
+    return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText;
+    return ${JSON.stringify(vueCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const action = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText;
+    return ${JSON.stringify(vueCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText;
+    return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const action = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText;
+    return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+  })()`, 15000);
+  await page.waitFor(`(() => {
+    const action = document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText;
+    return ${JSON.stringify(hostCopyOptions.map((copy) => copy.iframeAction))}.includes(action);
+  })()`, 15000);
+  await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
+  await page.waitFor(`document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText === "real backend federation iframe profile"`, 20000);
+}
+
+await waitForFederationReady();
 await startFreshOverlaySession(page, { name: "selection" });
-await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
-await page.waitFor(`document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText === "real backend federation iframe profile"`, 20000);
+await waitForFederationReady();
 const headings = await page.evaluate(`(() => ({
   host: document.querySelector("#mf-host-heading")?.innerText,
   remote: document.querySelector("#mf-remote-heading")?.innerText,

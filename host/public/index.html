@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Module Federation Host Smoke</title>
+    <script>
+      window.__mfCspViolations = [];
+      window.addEventListener("securitypolicyviolation", (event) => {
+        window.__mfCspViolations.push({
+          blockedURI: event.blockedURI,
+          directive: event.effectiveDirective,
+          originalPolicy: event.originalPolicy,
+          violatedDirective: event.violatedDirective,
+        });
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

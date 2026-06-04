@@ -1,0 +1,76 @@
+import HtmlWebpackPlugin from "html-webpack-plugin";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import webpack from "webpack";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const backendPort = process.env.BACKEND_PORT ?? "8541";
+const { ModuleFederationPlugin } = webpack.container;
+
+export default {
+  mode: "development",
+  devtool: "eval-source-map",
+  entry: "./svelte/src/index.js",
+  output: {
+    chunkFilename: "[name].svelte-bundle.js",
+    clean: true,
+    filename: "svelte-bundle.js",
+    path: path.resolve(__dirname, "dist"),
+    publicPath: "auto",
+    uniqueName: "svelteFederation",
+  },
+  devServer: {
+    allowedHosts: "all",
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "content-type",
+    },
+    historyApiFallback: true,
+    hot: true,
+    static: path.resolve(__dirname, "public"),
+  },
+  module: {
+    rules: [
+      {
+        test: /\.(svelte|svelte\.js)$/,
+        use: {
+          loader: "svelte-loader",
+          options: {
+            compilerOptions: {
+              dev: true,
+            },
+            hotReload: true,
+          },
+        },
+      },
+      {
+        test: /node_modules\/svelte\/.*\.mjs$/,
+        resolve: {
+          fullySpecified: false,
+        },
+      },
+    ],
+  },
+  plugins: [
+    new ModuleFederationPlugin({
+      name: "svelteFederation",
+      filename: "remoteEntry.js",
+      exposes: {
+        "./SvelteIsland": "./svelte/src/SvelteIsland.js",
+      },
+      shared: {
+        svelte: { singleton: true, requiredVersion: false },
+      },
+    }),
+    new webpack.DefinePlugin({
+      "process.env.MF_BACKEND_PORT": JSON.stringify(backendPort),
+    }),
+    new HtmlWebpackPlugin({ template: "./svelte/public/index.html" }),
+  ],
+  resolve: {
+    conditionNames: ["svelte", "browser", "..."],
+    extensions: [".mjs", ".js", ".svelte"],
+    mainFields: ["svelte", "browser", "..."],
+  },
+};

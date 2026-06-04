@@ -1,6 +1,8 @@
 import {
   backendHostSecret,
   backendRemoteSecret,
+  backendSvelteSecret,
+  backendSvelteShadowSecret,
   backendVanillaSecret,
   backendVanillaShadowSecret,
   backendVueSecret,
@@ -12,6 +14,7 @@ import {
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentSvelteCopy,
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
@@ -20,6 +23,9 @@ import {
   remoteSourceMapSecret,
   remoteLoopbackUrl,
   remoteUrl,
+  svelteLoopbackUrl,
+  svelteSourceMapSecret,
+  svelteUrl,
   vanillaBaseUrl,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
@@ -53,6 +59,10 @@ await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.q
 await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText === ${JSON.stringify(currentVueCopy.backend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText === ${JSON.stringify(currentVueCopy.shadowAction)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText === ${JSON.stringify(currentVueCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText === ${JSON.stringify(currentSvelteCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText === ${JSON.stringify(currentSvelteCopy.backend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText === ${JSON.stringify(currentSvelteCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText === ${JSON.stringify(currentSvelteCopy.shadowBackend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
@@ -91,6 +101,12 @@ const runtime = await page.evaluate(`(() => {
     vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
     vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
     vueShadowHasBackendSecret: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendVueShadowSecret)}) === true,
+    svelteHeading: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText,
+    svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
+    svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
+    svelteShadowAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText,
+    svelteShadowBackend: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText,
+    svelteShadowHasBackendSecret: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendSvelteShadowSecret)}) === true,
     widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
     widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
     widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -107,6 +123,7 @@ const runtime = await page.evaluate(`(() => {
     widgetPanelBorder: getComputedStyle(document.querySelector(".widget-panel")).borderTopColor,
     vanillaPanelBorder: getComputedStyle(document.querySelector(".vanilla-remote-panel")).borderTopColor,
     vuePanelBorder: getComputedStyle(document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector(".vue-remote-panel")).borderTopColor,
+    sveltePanelBorder: getComputedStyle(document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector(".svelte-remote-panel")).borderTopColor,
     overlayPresent: Boolean(overlay),
     overlayButtons: root ? [...root.querySelectorAll("button")].length : 0,
     bodyHasBackendHostSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)}),
@@ -118,11 +135,14 @@ const runtime = await page.evaluate(`(() => {
     bodyHasBackendVanillaShadowSecret: document.body.innerText.includes(${JSON.stringify(backendVanillaShadowSecret)}),
     bodyHasBackendVueSecret: document.body.innerText.includes(${JSON.stringify(backendVueSecret)}),
     bodyHasBackendVueShadowSecret: document.body.innerText.includes(${JSON.stringify(backendVueShadowSecret)}),
+    bodyHasBackendSvelteSecret: document.body.innerText.includes(${JSON.stringify(backendSvelteSecret)}),
+    bodyHasBackendSvelteShadowSecret: document.body.innerText.includes(${JSON.stringify(backendSvelteShadowSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
     bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
     bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)}),
     bodyHasVanillaSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vanillaSourceMapSecret)}),
-    bodyHasVueSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vueSourceMapSecret)})
+    bodyHasVueSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vueSourceMapSecret)}),
+    bodyHasSvelteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(svelteSourceMapSecret)})
   };
 })()`);
 
@@ -171,14 +191,18 @@ if (
   runtime.bodyHasBackendVanillaShadowSecret ||
   runtime.bodyHasBackendVueSecret ||
   runtime.bodyHasBackendVueShadowSecret ||
+  runtime.bodyHasBackendSvelteSecret ||
+  runtime.bodyHasBackendSvelteShadowSecret ||
   runtime.widgetShadowHasBackendSecret ||
   runtime.vanillaShadowHasBackendSecret ||
   runtime.vueShadowHasBackendSecret ||
+  runtime.svelteShadowHasBackendSecret ||
   runtime.bodyHasHostSourceMapSecret ||
   runtime.bodyHasRemoteSourceMapSecret ||
   runtime.bodyHasWidgetSourceMapSecret ||
   runtime.bodyHasVanillaSourceMapSecret ||
-  runtime.bodyHasVueSourceMapSecret
+  runtime.bodyHasVueSourceMapSecret ||
+  runtime.bodyHasSvelteSourceMapSecret
 ) {
   throw new Error(`Secret sentinel leaked into body text: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -196,6 +220,9 @@ if (runtime.vanillaPanelBorder !== currentVanillaCopy.panelBorder) {
 }
 if (runtime.vuePanelBorder !== currentVueCopy.panelBorder) {
   throw new Error(`Vue CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.sveltePanelBorder !== currentSvelteCopy.panelBorder) {
+  throw new Error(`Svelte CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (
   runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
@@ -225,6 +252,14 @@ if (
 ) {
   throw new Error(`Vue output mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.svelteAction !== currentSvelteCopy.action ||
+  runtime.svelteBackendProfile !== currentSvelteCopy.backend ||
+  runtime.svelteShadowAction !== currentSvelteCopy.shadowAction ||
+  runtime.svelteShadowBackend !== currentSvelteCopy.shadowBackend
+) {
+  throw new Error(`Svelte output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
   throw new Error(`Widget asset did not render: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -250,6 +285,10 @@ const vueEntryUrls = [`${vueUrl}/remoteEntry.js`, `${vueLoopbackUrl}/remoteEntry
 if (!network.some((event) => event.method === "Network.responseReceived" && vueEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe vue remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
 }
+const svelteEntryUrls = [`${svelteUrl}/remoteEntry.js`, `${svelteLoopbackUrl}/remoteEntry.js`];
+if (!network.some((event) => event.method === "Network.responseReceived" && svelteEntryUrls.includes(event.url))) {
+  throw new Error(`Did not observe svelte remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
 if (
   !network.some(
     (event) =>
@@ -269,6 +308,16 @@ if (
   )
 ) {
   throw new Error(`Did not observe vue federated chunk from vue origin: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      (event.url.startsWith(`${svelteUrl}/`) || event.url.startsWith(`${svelteLoopbackUrl}/`)) &&
+      event.url.includes("SvelteIsland")
+  )
+) {
+  throw new Error(`Did not observe svelte federated chunk from svelte origin: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
@@ -316,6 +365,10 @@ const vueHmrUrls = [`${vueUrl.replace("http://", "ws://")}/ws`, `${vueLoopbackUr
 if (!network.some((event) => event.method === "Network.webSocketCreated" && vueHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct vue HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
+const svelteHmrUrls = [`${svelteUrl.replace("http://", "ws://")}/ws`, `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`];
+if (!network.some((event) => event.method === "Network.webSocketCreated" && svelteHmrUrls.includes(event.url))) {
+  throw new Error(`Did not observe direct svelte HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.startsWith(`${backendUrl.replace("http://", "ws://")}/socket`))) {
   throw new Error(`Did not observe direct backend WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
@@ -345,6 +398,12 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vue-shadow`)) {
   throw new Error(`Did not observe direct backend vue shadow HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/svelte-profile`)) {
+  throw new Error(`Did not observe direct backend svelte HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/svelte-shadow`)) {
+  throw new Error(`Did not observe direct backend svelte shadow HTTP: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

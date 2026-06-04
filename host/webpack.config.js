@@ -9,6 +9,7 @@ const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
 const vanillaPort = process.env.VANILLA_PORT ?? "4580";
 const vuePort = process.env.VUE_PORT ?? "4581";
+const sveltePort = process.env.SVELTE_PORT ?? "4582";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const { ModuleFederationPlugin } = webpack.container;
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
@@ -139,6 +140,46 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
   };
   document.head.appendChild(script);
 })`;
+const dynamicSvelte = `promise new Promise((resolve, reject) => {
+  const params = new URLSearchParams(window.location.search);
+  ${dynamicRemoteEntryResolver}
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte"), "http://localhost:${sveltePort}");
+  window.__mfSvelteLoads = window.__mfSvelteLoads || [];
+  window.__mfSvelteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
+  const existing = document.querySelector("script[data-dynamic-federation-remote='svelteFederation'][src='" + remoteEntryUrl + "']");
+  function resolveContainer() {
+    const container = window.svelteFederation;
+    if (!container) {
+      window.__mfSvelteLoads.push({ status: "missing-container", url: remoteEntryUrl, at: Date.now() });
+      reject(new Error("svelte container missing " + remoteEntryUrl));
+      return;
+    }
+    window.__mfSvelteLoads.push({ status: "loaded", url: remoteEntryUrl, at: Date.now() });
+    resolve({
+      get: (request) => container.get(request),
+      init: (shareScope) => {
+        if (!container.__enhanceMfInit) container.__enhanceMfInit = container.init(shareScope);
+        return container.__enhanceMfInit;
+      },
+    });
+  }
+  if (existing) {
+    existing.addEventListener("load", resolveContainer, { once: true });
+    existing.addEventListener("error", () => reject(new Error("svelte remoteEntry load failed " + remoteEntryUrl)), { once: true });
+    if (window.svelteFederation) resolveContainer();
+    return;
+  }
+  const script = document.createElement("script");
+  script.src = remoteEntryUrl;
+  script.async = true;
+  script.dataset.dynamicFederationRemote = "svelteFederation";
+  script.onload = resolveContainer;
+  script.onerror = () => {
+    window.__mfSvelteLoads.push({ status: "error", url: remoteEntryUrl, at: Date.now() });
+    reject(new Error("svelte remoteEntry load failed " + remoteEntryUrl));
+  };
+  document.head.appendChild(script);
+})`;
 
 export default {
   mode: "development",
@@ -176,6 +217,7 @@ export default {
         remoteFederation: dynamicRemote,
         vanillaFederation: dynamicVanilla,
         vueFederation: dynamicVue,
+        svelteFederation: dynamicSvelte,
       },
       shared: {
         react: { singleton: true, requiredVersion: false },
@@ -188,6 +230,7 @@ export default {
       "process.env.MF_REMOTE_PORT": JSON.stringify(remotePort),
       "process.env.MF_VANILLA_PORT": JSON.stringify(vanillaPort),
       "process.env.MF_VUE_PORT": JSON.stringify(vuePort),
+      "process.env.MF_SVELTE_PORT": JSON.stringify(sveltePort),
     }),
     new HtmlWebpackPlugin({ template: "./host/public/index.html" }),
   ],

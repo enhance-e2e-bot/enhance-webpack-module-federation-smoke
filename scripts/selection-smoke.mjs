@@ -9,11 +9,13 @@ import {
   minimizeOverlayChat,
   currentHostCopy,
   currentRemoteCopy,
+  currentSvelteCopy,
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
   nextHostCopy,
   nextRemoteCopy,
+  nextSvelteCopy,
   nextVanillaCopy,
   nextVueCopy,
   nextWidgetCopy,
@@ -31,6 +33,7 @@ const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
 const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
 const vueCopyOptions = [currentVueCopy, nextVueCopy];
+const svelteCopyOptions = [currentSvelteCopy, nextSvelteCopy];
 await page.waitFor(`(() => {
   const heading = document.querySelector("#mf-host-heading")?.innerText;
   return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
@@ -63,6 +66,14 @@ await page.waitFor(`(() => {
   const action = document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText;
   return ${JSON.stringify(vueCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
 })()`, 15000);
+await page.waitFor(`(() => {
+  const heading = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText;
+  return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await page.waitFor(`(() => {
+  const action = document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText;
+  return ${JSON.stringify(svelteCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+})()`, 15000);
 await startFreshOverlaySession(page, { name: "selection" });
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 const headings = await page.evaluate(`(() => ({
@@ -70,14 +81,16 @@ const headings = await page.evaluate(`(() => ({
   remote: document.querySelector("#mf-remote-heading")?.innerText,
   widget: document.querySelector("#mf-widget-heading")?.innerText,
   vanilla: document.querySelector("#mf-vanilla-heading")?.innerText,
-  vue: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText
+  vue: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText,
+  svelte: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText
 }))()`);
 const expectedHost = hostCopyOptions.find((copy) => copy.heading === headings.host);
 const expectedRemote = remoteCopyOptions.find((copy) => copy.heading === headings.remote);
 const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === headings.widget);
 const expectedVanilla = vanillaCopyOptions.find((copy) => copy.heading === headings.vanilla);
 const expectedVue = vueCopyOptions.find((copy) => copy.heading === headings.vue);
-if (!expectedHost || !expectedRemote || !expectedWidget || !expectedVanilla || !expectedVue) {
+const expectedSvelte = svelteCopyOptions.find((copy) => copy.heading === headings.svelte);
+if (!expectedHost || !expectedRemote || !expectedWidget || !expectedVanilla || !expectedVue || !expectedSvelte) {
   throw new Error(`Unexpected federation headings: ${JSON.stringify(headings)}`);
 }
 await clearComposer(page);
@@ -162,6 +175,34 @@ selections.push(
     hostSelector: "#mf-vue-shadow-host",
     selector: "#mf-vue-shadow-backend",
     expectedText: expectedVue.shadowBackend
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-svelte-shadow-host",
+    selector: "#mf-svelte-action",
+    expectedText: expectedSvelte.action
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-svelte-shadow-host",
+    selector: "#mf-svelte-backend-profile",
+    expectedText: expectedSvelte.backend
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-svelte-shadow-host",
+    selector: "#mf-svelte-shadow-action",
+    expectedText: expectedSvelte.shadowAction
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-svelte-shadow-host",
+    selector: "#mf-svelte-shadow-backend",
+    expectedText: expectedSvelte.shadowBackend
   })
 );
 

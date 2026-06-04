@@ -4,6 +4,7 @@ import {
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentSvelteCopy,
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
@@ -15,6 +16,7 @@ import {
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
+  svelteLoopbackUrl,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
   vueLoopbackUrl,
@@ -28,6 +30,7 @@ const entryUrls = {
   widget: `${widgetLoopbackUrl}/remoteEntry.js?cache=${cacheToken}-widget`,
   vanilla: `${vanillaLoopbackBaseUrl}/remoteEntry.js?cache=${cacheToken}-vanilla`,
   vue: `${vueLoopbackUrl}/remoteEntry.js?cache=${cacheToken}-vue`,
+  svelte: `${svelteLoopbackUrl}/remoteEntry.js?cache=${cacheToken}-svelte`,
 };
 
 const page = await connectPreview(port);
@@ -38,6 +41,7 @@ await page.evaluate(`(() => {
   url.searchParams.set("widget", ${JSON.stringify(entryUrls.widget)});
   url.searchParams.set("vanilla", ${JSON.stringify(entryUrls.vanilla)});
   url.searchParams.set("vue", ${JSON.stringify(entryUrls.vue)});
+  url.searchParams.set("svelte", ${JSON.stringify(entryUrls.svelte)});
   location.href = url.toString();
 })()`);
 
@@ -46,10 +50,12 @@ await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === 
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-heading")?.innerText === ${JSON.stringify(currentVueCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText === ${JSON.stringify(currentSvelteCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(currentWidgetCopy.workerResult)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowBackend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText === ${JSON.stringify(currentVueCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText === ${JSON.stringify(currentSvelteCopy.shadowBackend)}`, 20000);
 await new Promise((resolve) => setTimeout(resolve, 1000));
 
 const runtime = await page.evaluate(`(() => ({
@@ -72,6 +78,11 @@ const runtime = await page.evaluate(`(() => ({
   vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
   vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
   vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
+  svelteHeading: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText,
+  svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
+  svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
+  svelteShadowAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText,
+  svelteShadowBackend: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText,
   widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
   widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -86,10 +97,12 @@ const runtime = await page.evaluate(`(() => ({
   widgetLoads: window.__mfWidgetLoads || [],
   vanillaLoads: window.__mfVanillaLoads || [],
   vueLoads: window.__mfVueLoads || [],
+  svelteLoads: window.__mfSvelteLoads || [],
   remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
   widgetScriptSrc: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.src || "",
   vanillaScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.src || "",
   vueScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.src || "",
+  svelteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.src || "",
   bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
   bodyHasBackendSecret: document.body.innerText.includes("backend-secret-federation"),
   bodyHasSourceMapSecret: document.body.innerText.includes("source-map-only-federation")
@@ -132,6 +145,7 @@ if (runtime.remoteScriptSrc !== entryUrls.remote) throw new Error(`Cache-busted 
 if (runtime.widgetScriptSrc !== entryUrls.widget) throw new Error(`Cache-busted widget script mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.vanillaScriptSrc !== entryUrls.vanilla) throw new Error(`Cache-busted vanilla script mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.vueScriptSrc !== entryUrls.vue) throw new Error(`Cache-busted vue script mismatch: ${JSON.stringify(runtime, null, 2)}`);
+if (runtime.svelteScriptSrc !== entryUrls.svelte) throw new Error(`Cache-busted svelte script mismatch: ${JSON.stringify(runtime, null, 2)}`);
 
 for (const [name, url] of Object.entries(entryUrls)) {
   const loads = runtime[`${name}Loads`];
@@ -151,6 +165,7 @@ const chunkAssertions = [
   { label: "widget asset", origin: `${widgetLoopbackUrl}/`, includes: "widget-badge.svg" },
   { label: "vanilla", origin: `${vanillaLoopbackBaseUrl}/`, includes: "VanillaIsland" },
   { label: "vue", origin: `${vueLoopbackUrl}/`, includes: "VueIsland" },
+  { label: "svelte", origin: `${svelteLoopbackUrl}/`, includes: "SvelteIsland" },
 ];
 for (const assertion of chunkAssertions) {
   const matches = network.filter(
@@ -190,6 +205,14 @@ if (
 ) {
   throw new Error(`Vue content mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.svelteAction !== currentSvelteCopy.action ||
+  runtime.svelteBackendProfile !== currentSvelteCopy.backend ||
+  runtime.svelteShadowAction !== currentSvelteCopy.shadowAction ||
+  runtime.svelteShadowBackend !== currentSvelteCopy.shadowBackend
+) {
+  throw new Error(`Svelte content mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Widget asset mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -205,6 +228,7 @@ const hmrSockets = [
   `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`,
   `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`,
   `${vueLoopbackUrl.replace("http://", "ws://")}/ws`,
+  `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`,
 ];
 for (const socket of hmrSockets) {
   if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === socket)) {
@@ -224,6 +248,8 @@ for (const backendPath of [
   "/api/vanilla-shadow",
   "/api/vue-profile",
   "/api/vue-shadow",
+  "/api/svelte-profile",
+  "/api/svelte-shadow",
 ]) {
   if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${backendUrl}${backendPath}`)) {
     throw new Error(`Did not observe direct backend traffic ${backendPath}: ${JSON.stringify(network, null, 2)}`);
@@ -243,12 +269,18 @@ await selectShadowAndAssertFresh(page, {
   selector: "#mf-vue-action",
   expectedText: currentVueCopy.action,
 });
+await selectShadowAndAssertFresh(page, {
+  hostSelector: "#mf-svelte-shadow-host",
+  selector: "#mf-svelte-action",
+  expectedText: currentSvelteCopy.action,
+});
 const store = await storeSummary(page);
 if (
   !store.allXml.includes(currentRemoteCopy.action) ||
   !store.allXml.includes(currentWidgetCopy.workerResult) ||
   !store.allXml.includes(currentVanillaCopy.action) ||
-  !store.allXml.includes(currentVueCopy.action)
+  !store.allXml.includes(currentVueCopy.action) ||
+  !store.allXml.includes(currentSvelteCopy.action)
 ) {
   throw new Error(`Cache-busted selected XML missed expected content: ${JSON.stringify(store, null, 2)}`);
 }

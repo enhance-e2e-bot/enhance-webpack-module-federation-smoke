@@ -4,11 +4,13 @@ const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 const vuePort = Number(process.env.VUE_PORT ?? "4581");
+const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 const hostOrigin = `http://localhost:${hostPort}`;
 const remoteOrigin = `http://localhost:${remotePort}`;
 const widgetOrigin = `http://localhost:${widgetPort}`;
 const vanillaOrigin = `http://localhost:${vanillaPort}`;
 const vueOrigin = `http://localhost:${vuePort}`;
+const svelteOrigin = `http://localhost:${sveltePort}`;
 
 function secret(name) {
   return `${name}-${port}`;
@@ -22,11 +24,13 @@ function corsHeaders(request) {
     widgetOrigin,
     vanillaOrigin,
     vueOrigin,
+    svelteOrigin,
     `http://127.0.0.1:${hostPort}`,
     `http://127.0.0.1:${remotePort}`,
     `http://127.0.0.1:${widgetPort}`,
     `http://127.0.0.1:${vanillaPort}`,
     `http://127.0.0.1:${vuePort}`,
+    `http://127.0.0.1:${sveltePort}`,
   ]);
   return {
     "Access-Control-Allow-Origin": allowed.has(origin) ? origin : hostOrigin,
@@ -123,6 +127,22 @@ const server = Bun.serve({
         label: "real backend federation vue shadow",
         detail: "real backend federation vue shadow detail",
         secret: secret("backend-secret-federation-vue-shadow"),
+      });
+    }
+
+    if (url.pathname === "/api/svelte-profile") {
+      return json(request, {
+        label: "real backend federation svelte profile",
+        detail: "real backend federation svelte detail",
+        secret: secret("backend-secret-federation-svelte"),
+      });
+    }
+
+    if (url.pathname === "/api/svelte-shadow") {
+      return json(request, {
+        label: "real backend federation svelte shadow",
+        detail: "real backend federation svelte shadow detail",
+        secret: secret("backend-secret-federation-svelte-shadow"),
       });
     }
 

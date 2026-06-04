@@ -5,6 +5,7 @@ export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 export const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 export const vuePort = Number(process.env.VUE_PORT ?? "4581");
+export const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 export const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 export const hostUrl = `http://localhost:${hostPort}`;
 export const remoteUrl = `http://localhost:${remotePort}`;
@@ -18,12 +19,15 @@ export const vanillaBaseUrl = `${vanillaUrl}${vanillaPathPrefix}`;
 export const vanillaLoopbackBaseUrl = `${vanillaLoopbackUrl}${vanillaPathPrefix}`;
 export const vueUrl = `http://localhost:${vuePort}`;
 export const vueLoopbackUrl = `http://127.0.0.1:${vuePort}`;
+export const svelteUrl = `http://localhost:${sveltePort}`;
+export const svelteLoopbackUrl = `http://127.0.0.1:${sveltePort}`;
 export const backendUrl = `http://localhost:${backendPort}`;
 export const hostSourceMapSecret = "source-map-only-federation-host-secret-durable";
 export const remoteSourceMapSecret = "source-map-only-federation-remote-secret-durable";
 export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-durable";
 export const vanillaSourceMapSecret = "source-map-only-federation-vanilla-secret-durable";
 export const vueSourceMapSecret = "source-map-only-federation-vue-secret-durable";
+export const svelteSourceMapSecret = "source-map-only-federation-svelte-secret-durable";
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
@@ -33,6 +37,8 @@ export const backendVanillaSecret = `backend-secret-federation-vanilla-${backend
 export const backendVanillaShadowSecret = `backend-secret-federation-vanilla-shadow-${backendPort}`;
 export const backendVueSecret = `backend-secret-federation-vue-${backendPort}`;
 export const backendVueShadowSecret = `backend-secret-federation-vue-shadow-${backendPort}`;
+export const backendSvelteSecret = `backend-secret-federation-svelte-${backendPort}`;
+export const backendSvelteShadowSecret = `backend-secret-federation-svelte-shadow-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
@@ -93,6 +99,15 @@ export const currentVueCopy = {
   panelBorder: "rgb(95, 111, 68)"
 };
 
+export const currentSvelteCopy = {
+  heading: "precise federation svelte heading 2026-06-05",
+  action: "Precise federation svelte action 2026-06-05",
+  shadowAction: "Precise federation svelte shadow action 2026-06-05",
+  backend: "real backend federation svelte profile",
+  shadowBackend: "real backend federation svelte shadow",
+  panelBorder: "rgb(125, 98, 71)"
+};
+
 export const nextHostCopy = {
   heading: "resolved federation host heading 2026-06-05",
   action: "Resolved federation host action 2026-06-05",
@@ -146,6 +161,15 @@ export const nextVueCopy = {
   backend: "real backend federation vue profile",
   shadowBackend: "real backend federation vue shadow",
   panelBorder: "rgb(93, 78, 128)"
+};
+
+export const nextSvelteCopy = {
+  heading: "resolved federation svelte heading 2026-06-05",
+  action: "Resolved federation svelte action 2026-06-05",
+  shadowAction: "Resolved federation svelte shadow action 2026-06-05",
+  backend: "real backend federation svelte profile",
+  shadowBackend: "real backend federation svelte shadow",
+  panelBorder: "rgb(107, 82, 125)"
 };
 
 export class CdpClient {

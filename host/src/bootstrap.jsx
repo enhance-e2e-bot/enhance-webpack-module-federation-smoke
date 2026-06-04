@@ -231,6 +231,57 @@ function VueFederationPanel({ backendOrigin }) {
   );
 }
 
+function SvelteFederationPanel({ backendOrigin }) {
+  const mountRef = useRef(null);
+  const cleanupRef = useRef(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+
+    import("svelteFederation/SvelteIsland")
+      .then((module) => {
+        if (!active) return;
+        cleanupRef.current?.();
+        cleanupRef.current = module.mountSvelteIsland(mountRef.current, { backendOrigin });
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setError(caught instanceof Error ? caught.message : String(caught));
+      });
+
+    return () => {
+      active = false;
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, [backendOrigin]);
+
+  if (error) {
+    return (
+      <section className="host-panel remote-error-panel" id="mf-svelte-error-panel">
+        <h2 id="mf-svelte-error-heading">Svelte panel error</h2>
+        <p className="data-row" id="mf-svelte-error-detail">
+          {error}
+        </p>
+        <button className="action danger" id="mf-svelte-error-action" onClick={() => location.reload()}>
+          Reload svelte
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="host-panel" id="mf-svelte-host-panel">
+      <h2>Svelte remote</h2>
+      <div id="mf-svelte-mount" ref={mountRef}>
+        <p id="mf-svelte-fallback">loading svelte federation panel</p>
+      </div>
+    </section>
+  );
+}
+
 class RemoteErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -306,6 +357,7 @@ function App() {
           </RemoteErrorBoundary>
           <VanillaFederationPanel backendOrigin={backendOrigin} />
           <VueFederationPanel backendOrigin={backendOrigin} />
+          <SvelteFederationPanel backendOrigin={backendOrigin} />
         </>
       ) : null}
     </main>

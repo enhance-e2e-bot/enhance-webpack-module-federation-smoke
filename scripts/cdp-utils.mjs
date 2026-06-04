@@ -16,28 +16,6 @@ export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 
 export const currentHostCopy = {
-  heading: "durable federation host heading 2026-06-05",
-  action: "Durable federation host action 2026-06-05",
-  duplicateFirst: "Durable federation host duplicate first 2026-06-05",
-  duplicateSecond: "Durable federation host duplicate second 2026-06-05",
-  generatedAction: "Durable federation host generated action 2026-06-05",
-  callbackAction: "Durable federation OAuth action 2026-06-05",
-  rootBackground: "rgb(243, 247, 248)",
-  hostPanelBorder: "rgb(79, 111, 132)"
-};
-
-export const currentRemoteCopy = {
-  heading: "durable federation remote heading 2026-06-05",
-  action: "Durable federation remote action 2026-06-05",
-  duplicateFirst: "Durable federation remote duplicate first 2026-06-05",
-  duplicateSecond: "Durable federation remote duplicate second 2026-06-05",
-  dialogAction: "Durable federation remote dialog action 2026-06-05",
-  popoverAction: "Durable federation remote popover action 2026-06-05",
-  portalAction: "Durable federation remote portal action 2026-06-05",
-  remotePanelBorder: "rgb(109, 91, 155)"
-};
-
-export const nextHostCopy = {
   heading: "next federation host heading 2026-06-05",
   action: "Next federation host action 2026-06-05",
   duplicateFirst: "Next federation host duplicate first 2026-06-05",
@@ -48,7 +26,7 @@ export const nextHostCopy = {
   hostPanelBorder: "rgb(98, 91, 147)"
 };
 
-export const nextRemoteCopy = {
+export const currentRemoteCopy = {
   heading: "next federation remote heading 2026-06-05",
   action: "Next federation remote action 2026-06-05",
   duplicateFirst: "Next federation remote duplicate first 2026-06-05",
@@ -57,6 +35,28 @@ export const nextRemoteCopy = {
   popoverAction: "Next federation remote popover action 2026-06-05",
   portalAction: "Next federation remote portal action 2026-06-05",
   remotePanelBorder: "rgb(45, 121, 105)"
+};
+
+export const nextHostCopy = {
+  heading: "future federation host heading 2026-06-05",
+  action: "Future federation host action 2026-06-05",
+  duplicateFirst: "Future federation host duplicate first 2026-06-05",
+  duplicateSecond: "Future federation host duplicate second 2026-06-05",
+  generatedAction: "Future federation host generated action 2026-06-05",
+  callbackAction: "Future federation OAuth action 2026-06-05",
+  rootBackground: "rgb(242, 247, 244)",
+  hostPanelBorder: "rgb(48, 111, 118)"
+};
+
+export const nextRemoteCopy = {
+  heading: "future federation remote heading 2026-06-05",
+  action: "Future federation remote action 2026-06-05",
+  duplicateFirst: "Future federation remote duplicate first 2026-06-05",
+  duplicateSecond: "Future federation remote duplicate second 2026-06-05",
+  dialogAction: "Future federation remote dialog action 2026-06-05",
+  popoverAction: "Future federation remote popover action 2026-06-05",
+  portalAction: "Future federation remote portal action 2026-06-05",
+  remotePanelBorder: "rgb(114, 84, 58)"
 };
 
 export class CdpClient {

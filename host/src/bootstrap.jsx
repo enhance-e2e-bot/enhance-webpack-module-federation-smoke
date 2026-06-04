@@ -74,9 +74,46 @@ function useBackendState() {
   return { detail, event, profile, socket };
 }
 
+function useSameOriginAppSocket() {
+  const [state, setState] = useState({
+    message: "loading host same-origin app websocket",
+    origin: "loading host same-origin websocket origin",
+    status: "opening host same-origin app websocket",
+  });
+
+  useEffect(() => {
+    const ws = new WebSocket(`${location.origin.replace("http", "ws")}/ws?scope=host-app`);
+    ws.onopen = () => {
+      setState((current) => ({ ...current, status: "opened host same-origin app websocket" }));
+    };
+    ws.onmessage = (event) => {
+      const payload = JSON.parse(event.data);
+      setState({
+        message: payload.message,
+        origin: payload.origin,
+        status: "received host same-origin app websocket",
+      });
+    };
+    ws.onerror = () => {
+      setState((current) => ({ ...current, status: "errored host same-origin app websocket" }));
+    };
+    ws.onclose = () => {
+      setState((current) =>
+        current.message === "real host same-origin /ws app socket"
+          ? current
+          : { ...current, status: "closed host same-origin app websocket" }
+      );
+    };
+    return () => ws.close();
+  }, []);
+
+  return state;
+}
+
 function HostPanel({ backend }) {
   const [formResult, setFormResult] = useState("");
   const [focusValue, setFocusValue] = useState("");
+  const appSocket = useSameOriginAppSocket();
   const generatedHtml = `<button id="mf-host-generated-action" class="action secondary" data-testid="mf-host-generated-action">${hostCopy.generatedAction}</button>`;
 
   async function submitForm() {
@@ -133,6 +170,15 @@ function HostPanel({ backend }) {
         </p>
         <p className="data-row" id="mf-host-backend-socket">
           {backend.socket}
+        </p>
+        <p className="data-row" id="mf-host-app-socket-status">
+          {appSocket.status}
+        </p>
+        <p className="data-row" id="mf-host-app-socket-message">
+          {appSocket.message}
+        </p>
+        <p className="data-row" id="mf-host-app-socket-origin">
+          {appSocket.origin}
         </p>
       </section>
     </section>

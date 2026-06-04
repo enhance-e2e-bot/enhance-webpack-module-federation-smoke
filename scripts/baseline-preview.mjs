@@ -20,6 +20,9 @@ import {
   currentVueCopy,
   currentWidgetCopy,
   hmrSocketUrls,
+  hostAppSocketMessage,
+  hostAppSocketOrigin,
+  hostAppSocketStatus,
   hostHmrHost,
   hostHmrPath,
   hostUrl,
@@ -60,6 +63,10 @@ const port = Number(process.argv[2] ?? "55555");
 const page = await connectPreview(port);
 await page.send("Page.reload", { ignoreCache: true });
 await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
+await page.waitFor(
+  `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
+  20000
+);
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-direct-worker-policy")?.innerText === ${JSON.stringify(currentWidgetCopy.directWorkerPolicy)}`, 20000);
@@ -143,6 +150,9 @@ const runtime = await page.evaluate(`(() => {
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
     hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
     hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+    hostAppSocketStatus: document.querySelector("#mf-host-app-socket-status")?.innerText,
+    hostAppSocketMessage: document.querySelector("#mf-host-app-socket-message")?.innerText,
+    hostAppSocketOrigin: document.querySelector("#mf-host-app-socket-origin")?.innerText,
     remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
     widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
     rootBackground: getComputedStyle(document.documentElement).backgroundColor,
@@ -338,6 +348,13 @@ if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
 if (!runtime.widgetAssetSrc.startsWith(`${widgetUrl}/`) && !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Widget asset loaded from wrong origin: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.hostAppSocketStatus !== hostAppSocketStatus ||
+  runtime.hostAppSocketMessage !== hostAppSocketMessage ||
+  runtime.hostAppSocketOrigin !== hostAppSocketOrigin
+) {
+  throw new Error(`Host same-origin app WebSocket mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
 if (
   !network.some(
@@ -355,8 +372,11 @@ const directHostHmrUrls = [
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
-if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
-  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.includes("/dev-server/ws"))) {
+  throw new Error(`A non-HMR /ws socket was bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${hostUrl.replace("http://", "ws://")}/ws?scope=host-app`)) {
+  throw new Error(`Did not observe direct host same-origin app WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
 const remoteEntryUrls = [`${remoteUrl}/remoteEntry.js`, `${remoteLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && remoteEntryUrls.includes(event.url))) {

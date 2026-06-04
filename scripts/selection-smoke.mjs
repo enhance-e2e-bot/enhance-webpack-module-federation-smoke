@@ -5,6 +5,7 @@ import {
   connectPreview,
   ensureInspectorOn,
   ensureInspectorOff,
+  hostAppSocketMessage,
   hostUrl,
   minimizeOverlayChat,
   currentHostCopy,
@@ -82,6 +83,10 @@ async function waitForFederationReady() {
     return ${JSON.stringify(hostCopyOptions.map((copy) => copy.iframeAction))}.includes(action);
   })()`, 15000);
   await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
+  await page.waitFor(
+    `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
+    20000
+  );
   await page.waitFor(`document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText === "real backend federation iframe profile"`, 20000);
 }
 
@@ -118,6 +123,7 @@ selections.push(await select("#mf-host-action", expectedHost.action));
 selections.push(await select("[data-testid='mf-host-duplicate-action']", expectedHost.duplicateSecond, 1));
 selections.push(await select("#mf-host-generated-action", expectedHost.generatedAction));
 selections.push(await select("#mf-host-backend-profile", "real backend federation host profile"));
+selections.push(await select("#mf-host-app-socket-message", hostAppSocketMessage));
 selections.push(
   await selectIframeAndAssertFresh(page, {
     frameSelector: "#mf-same-origin-frame",

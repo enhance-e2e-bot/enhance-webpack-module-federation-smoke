@@ -1,4 +1,5 @@
 import HtmlWebpackPlugin from "html-webpack-plugin";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
@@ -243,6 +244,59 @@ const dynamicSvelte = `promise new Promise((resolve, reject) => {
   document.head.appendChild(script);
 })`;
 
+function websocketFrame(payload) {
+  const body = Buffer.from(payload);
+  if (body.length > 125) throw new Error("Fixture websocket payload must stay small");
+  return Buffer.concat([Buffer.from([0x81, body.length]), body]);
+}
+
+function installOriginCheckedAppSocket(devServer) {
+  const server = devServer.server;
+  if (!server || server.__enhanceMfAppSocketInstalled) return;
+  server.__enhanceMfAppSocketInstalled = true;
+  server.on("upgrade", (request, socket) => {
+    const url = new URL(request.url || "/", `http://localhost:${hostPort}`);
+    if (url.pathname !== "/ws") return;
+
+    if (request.headers.origin !== `http://localhost:${hostPort}`) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    const key = request.headers["sec-websocket-key"];
+    if (typeof key !== "string") {
+      socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    const accept = crypto
+      .createHash("sha1")
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest("base64");
+    socket.write(
+      [
+        "HTTP/1.1 101 Switching Protocols",
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        `Sec-WebSocket-Accept: ${accept}`,
+        "",
+        "",
+      ].join("\r\n")
+    );
+    socket.write(
+      websocketFrame(
+        JSON.stringify({
+          message: "real host same-origin /ws app socket",
+          origin: request.headers.origin,
+          path: url.pathname,
+        })
+      )
+    );
+  });
+}
+
 export default {
   mode: "development",
   devtool: "eval-source-map",
@@ -267,6 +321,10 @@ export default {
     historyApiFallback: true,
     hot: true,
     static: path.resolve(__dirname, "public"),
+    setupMiddlewares: (middlewares, devServer) => {
+      installOriginCheckedAppSocket(devServer);
+      return middlewares;
+    },
     webSocketServer: {
       options: {
         path: hostHmrPath,

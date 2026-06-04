@@ -11,6 +11,9 @@ import {
   ensureInspectorOff,
   ensureInspectorOn,
   hmrSocketUrls,
+  hostAppSocketMessage,
+  hostAppSocketOrigin,
+  hostAppSocketStatus,
   hostHmrHost,
   hostHmrPath,
   hostPort,
@@ -67,6 +70,10 @@ await page.evaluate(`(() => {
 })()`);
 
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 15000);
+await page.waitFor(
+  `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
+  20000
+);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
@@ -111,6 +118,9 @@ const runtime = await page.evaluate(`(() => ({
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+  hostAppSocketStatus: document.querySelector("#mf-host-app-socket-status")?.innerText,
+  hostAppSocketMessage: document.querySelector("#mf-host-app-socket-message")?.innerText,
+  hostAppSocketOrigin: document.querySelector("#mf-host-app-socket-origin")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
   overlayPresent: Boolean(document.querySelector("enhance-overlay")),
@@ -241,6 +251,13 @@ if (runtime.hostBackendProfile !== "real backend federation host profile") throw
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.widgetBackendProfile !== "real backend federation widget profile") throw new Error(`Widget backend mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.hostBackendSocket !== "real backend federation websocket") throw new Error(`Host socket mismatch: ${JSON.stringify(runtime, null, 2)}`);
+if (
+  runtime.hostAppSocketStatus !== hostAppSocketStatus ||
+  runtime.hostAppSocketMessage !== hostAppSocketMessage ||
+  runtime.hostAppSocketOrigin !== hostAppSocketOrigin
+) {
+  throw new Error(`Host same-origin app WebSocket mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote socket mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.widgetBackendSocket !== "real backend federation websocket") throw new Error(`Widget socket mismatch: ${JSON.stringify(runtime, null, 2)}`);
 
@@ -273,8 +290,11 @@ const directHostHmrUrls = [
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
-if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
-  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.includes("/dev-server/ws"))) {
+  throw new Error(`A non-HMR /ws socket was bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${hostUrl.replace("http://", "ws://")}/ws?scope=host-app`)) {
+  throw new Error(`Did not observe direct host same-origin app WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
 for (const backendPath of [
   "/api/host-profile",

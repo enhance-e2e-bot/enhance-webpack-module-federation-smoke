@@ -7,6 +7,9 @@ import {
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
+  hostAppSocketMessage,
+  hostAppSocketOrigin,
+  hostAppSocketStatus,
   hostSourceMapSecret,
   iframeSourceMapSecret,
   nextHostCopy,
@@ -25,6 +28,10 @@ const vanillaCopies = [currentVanillaCopy, nextVanillaCopy];
 const vueCopies = [currentVueCopy, nextVueCopy];
 const svelteCopies = [currentSvelteCopy, nextSvelteCopy];
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
+await page.waitFor(
+  `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
+  20000
+);
 await page.waitFor(
   `${JSON.stringify(remoteCopies.map((copy) => copy.heading))}.includes(document.querySelector("#mf-remote-heading")?.innerText)`,
   10000
@@ -110,6 +117,9 @@ const runtime = await page.evaluate(`({
   hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
   hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+  hostAppSocketStatus: document.querySelector("#mf-host-app-socket-status")?.innerText,
+  hostAppSocketMessage: document.querySelector("#mf-host-app-socket-message")?.innerText,
+  hostAppSocketOrigin: document.querySelector("#mf-host-app-socket-origin")?.innerText,
   rootBackground: getComputedStyle(document.documentElement).backgroundColor,
   hostPanelBorder: getComputedStyle(document.querySelector(".host-panel")).borderTopColor,
   bodyHasBackendSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)}),
@@ -155,6 +165,13 @@ if (runtime.svelteShadowBackend !== expectedSvelteCopy.shadowBackend) throw new 
 if (runtime.hostBackendProfile !== "real backend federation host profile") throw new Error(`Host backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendEvent !== "real backend federation event stream") throw new Error(`Host backend EventSource not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendSocket !== "real backend federation websocket") throw new Error(`Host backend socket not live: ${JSON.stringify(runtime)}`);
+if (
+  runtime.hostAppSocketStatus !== hostAppSocketStatus ||
+  runtime.hostAppSocketMessage !== hostAppSocketMessage ||
+  runtime.hostAppSocketOrigin !== hostAppSocketOrigin
+) {
+  throw new Error(`Host same-origin app WebSocket not live after HMR: ${JSON.stringify(runtime)}`);
+}
 if (runtime.bodyHasBackendSecret || runtime.bodyHasSourceMapSecret) throw new Error(`Host sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
 if (runtime.sameOriginIframeHasBackendSecret || runtime.sameOriginIframeHasSourceMapSecret) {
   throw new Error(`Same-origin iframe sentinel leaked after HMR: ${JSON.stringify(runtime)}`);

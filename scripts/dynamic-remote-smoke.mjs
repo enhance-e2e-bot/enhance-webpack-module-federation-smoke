@@ -11,6 +11,9 @@ import {
   ensureInspectorOn,
   ensureInspectorOff,
   hmrSocketUrls,
+  hostAppSocketMessage,
+  hostAppSocketOrigin,
+  hostAppSocketStatus,
   hostHmrHost,
   hostHmrPath,
   hostPort,
@@ -62,6 +65,10 @@ await page.evaluate(`(() => {
 })()`);
 
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 15000);
+await page.waitFor(
+  `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
+  20000
+);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
@@ -119,6 +126,9 @@ const runtime = await page.evaluate(`(() => ({
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
   widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+  hostAppSocketStatus: document.querySelector("#mf-host-app-socket-status")?.innerText,
+  hostAppSocketMessage: document.querySelector("#mf-host-app-socket-message")?.innerText,
+  hostAppSocketOrigin: document.querySelector("#mf-host-app-socket-origin")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
   overlayPresent: Boolean(document.querySelector("enhance-overlay")),
@@ -227,6 +237,13 @@ if (
 }
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetRuntimeUrl}/`)) {
   throw new Error(`Dynamic widget asset did not load from runtime widget origin: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (
+  runtime.hostAppSocketStatus !== hostAppSocketStatus ||
+  runtime.hostAppSocketMessage !== hostAppSocketMessage ||
+  runtime.hostAppSocketOrigin !== hostAppSocketOrigin
+) {
+  throw new Error(`Dynamic host same-origin app WebSocket mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteRuntimeUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic remote load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
@@ -361,8 +378,11 @@ const directHostHmrUrls = [
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
-if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
-  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.includes("/dev-server/ws"))) {
+  throw new Error(`A non-HMR /ws socket was bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${hostUrl.replace("http://", "ws://")}/ws?scope=host-app`)) {
+  throw new Error(`Did not observe direct host same-origin app WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/remote-profile`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic remote: ${JSON.stringify(network, null, 2)}`);

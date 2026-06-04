@@ -4,6 +4,7 @@ import { hostCopy } from "./copy";
 import "./styles.css";
 
 const RemotePanel = lazy(() => import("remoteFederation/RemotePanel"));
+const LazyFederationRoute = lazy(() => import("./LazyFederationRoute.jsx"));
 
 const backendPort = process.env.MF_BACKEND_PORT;
 const hostPort = process.env.MF_HOST_PORT;
@@ -439,16 +440,22 @@ function Callback() {
 function App() {
   const backend = useBackendState();
   const pathname = usePathname();
-  const route = pathname === "/callback" ? "callback" : "home";
+  const route = pathname === "/callback" ? "callback" : pathname === "/route-churn" ? "route-churn" : "home";
 
   return (
     <main className="app-shell">
       <h1 id="mf-host-heading">{hostCopy.heading}</h1>
       <nav className="toolbar" aria-label="navigation">
         <button onClick={() => navigate("/")}>Home</button>
+        <button onClick={() => navigate("/route-churn")}>Route churn</button>
         <a href={`${backendOrigin}/oauth/start?callback=${encodeURIComponent(`${hostOrigin}/callback`)}`}>OAuth</a>
       </nav>
       {route === "callback" ? <Callback /> : null}
+      {route === "route-churn" ? (
+        <Suspense fallback={<p id="mf-lazy-route-fallback">loading lazy federation route</p>}>
+          <LazyFederationRoute backend={backend} backendOrigin={backendOrigin} />
+        </Suspense>
+      ) : null}
       {route === "home" ? (
         <>
           <HostPanel backend={backend} />
@@ -478,5 +485,5 @@ renderApp();
 const hot = import.meta.webpackHot;
 
 if (hot) {
-  hot.accept(["./copy", "./styles.css"], renderApp);
+  hot.accept(["./copy", "./styles.css", "./LazyFederationRoute.jsx"], renderApp);
 }

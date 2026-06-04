@@ -8,4 +8,6 @@ export const hostCopy = {
   iframeAction: "Steady federation same-origin iframe action 2026-06-05",
   crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Steady federation OAuth action 2026-06-05",
+  routeHeading: "steady federation lazy route heading 2026-06-05",
+  routeAction: "Steady federation lazy route action 2026-06-05",
 };

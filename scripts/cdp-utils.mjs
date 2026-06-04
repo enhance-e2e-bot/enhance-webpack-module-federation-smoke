@@ -108,6 +108,8 @@ export const currentHostCopy = {
   iframeBackend: "real backend federation iframe profile",
   crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Steady federation OAuth action 2026-06-05",
+  routeHeading: "steady federation lazy route heading 2026-06-05",
+  routeAction: "Steady federation lazy route action 2026-06-05",
   rootBackground: "rgb(240, 246, 241)",
   hostPanelBorder: "rgb(111, 75, 66)"
 };
@@ -175,6 +177,8 @@ export const nextHostCopy = {
   iframeBackend: "real backend federation iframe profile",
   crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Resolved federation OAuth action 2026-06-05",
+  routeHeading: "resolved federation lazy route heading 2026-06-05",
+  routeAction: "Resolved federation lazy route action 2026-06-05",
   rootBackground: "rgb(247, 242, 235)",
   hostPanelBorder: "rgb(69, 94, 101)"
 };

@@ -100,3 +100,12 @@ a {
   min-height: 190px;
   width: 100%;
 }
+
+.lazy-route-panel {
+  border-style: dashed;
+}
+
+#mf-lazy-route-remote-slot {
+  display: grid;
+  gap: 12px;
+}

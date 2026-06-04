@@ -10,6 +10,9 @@ import {
   currentWidgetCopy,
   ensureInspectorOn,
   ensureInspectorOff,
+  hostHmrPath,
+  hostPort,
+  hostUrl,
   minimizeOverlayChat,
   remoteLoopbackUrl,
   selectAndAssertFresh,
@@ -314,8 +317,17 @@ if (!network.some((event) => event.method === "Network.webSocketCreated" && even
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`)) {
   throw new Error(`Did not observe direct loopback svelte HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
+if (
+  !network.some(
+    (event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith(bridgedHostHmrPath)
+  )
+) {
   throw new Error(`Did not observe bridged host HMR socket: ${JSON.stringify(network, null, 2)}`);
+}
+const directHostHmrUrls = [`${hostUrl.replace("http://", "ws://")}${hostHmrPath}`, `ws://127.0.0.1:${hostPort}${hostHmrPath}`];
+if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
+  throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/remote-profile`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic remote: ${JSON.stringify(network, null, 2)}`);

@@ -10,6 +10,9 @@ import {
   currentWidgetCopy,
   ensureInspectorOff,
   ensureInspectorOn,
+  hostHmrPath,
+  hostPort,
+  hostUrl,
   minimizeOverlayChat,
   remoteLoopbackUrl,
   selectAndAssertFresh,
@@ -235,8 +238,17 @@ for (const socket of hmrSockets) {
     throw new Error(`Did not observe direct cache-busted HMR socket ${socket}: ${JSON.stringify(network, null, 2)}`);
   }
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
+if (
+  !network.some(
+    (event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith(bridgedHostHmrPath)
+  )
+) {
   throw new Error(`Did not observe bridged host HMR socket: ${JSON.stringify(network, null, 2)}`);
+}
+const directHostHmrUrls = [`${hostUrl.replace("http://", "ws://")}${hostHmrPath}`, `ws://127.0.0.1:${hostPort}${hostHmrPath}`];
+if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
+  throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
 for (const backendPath of [
   "/api/host-profile",

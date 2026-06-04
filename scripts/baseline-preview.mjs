@@ -19,6 +19,7 @@ import {
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
+  hostHmrPath,
   hostUrl,
   hostPort,
   hostSourceMapSecret,
@@ -324,8 +325,17 @@ if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
 if (!runtime.widgetAssetSrc.startsWith(`${widgetUrl}/`) && !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Widget asset loaded from wrong origin: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
+if (
+  !network.some(
+    (event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith(bridgedHostHmrPath)
+  )
+) {
   throw new Error(`Did not observe bridged host HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
+}
+const directHostHmrUrls = [`${hostUrl.replace("http://", "ws://")}${hostHmrPath}`, `ws://127.0.0.1:${hostPort}${hostHmrPath}`];
+if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
+  throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
 const remoteEntryUrls = [`${remoteUrl}/remoteEntry.js`, `${remoteLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && remoteEntryUrls.includes(event.url))) {

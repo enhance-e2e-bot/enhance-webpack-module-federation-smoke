@@ -1,5 +1,6 @@
 export const projectPath =
   "/Users/haziqnordin/Development/enhance-adversarial-smoke-fixtures/enhance-webpack-module-federation-smoke";
+export const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
 export const hostPort = Number(process.env.HOST_PORT ?? "4577");
 export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");

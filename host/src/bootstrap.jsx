@@ -467,4 +467,16 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+const root = createRoot(document.getElementById("root"));
+
+function renderApp() {
+  root.render(<App />);
+}
+
+renderApp();
+
+const hot = import.meta.webpackHot;
+
+if (hot) {
+  hot.accept(["./copy", "./styles.css"], renderApp);
+}

@@ -27,6 +27,8 @@ const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST ?? "127.0.0.1";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
 const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
+const runtimeConfigJsonMode = process.env.RUNTIME_CONFIG_JSON_MODE ?? "ok";
+const runtimeConfigJsonDelayMs = Number(process.env.RUNTIME_CONFIG_JSON_DELAY_MS ?? "0");
 const { ModuleFederationPlugin } = webpack.container;
 
 function formatUrlHost(host) {
@@ -83,6 +85,7 @@ const contentSecurityPolicy = [
 ].join("; ");
 const runtimeConfigSecret = "runtime-config-secret-federation-durable";
 const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable";
+const runtimeConfigFailureSecret = "runtime-config-failure-secret-federation-durable";
 const runtimeConfig = {
   remotes: {
     remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js` },
@@ -107,6 +110,15 @@ const runtimeConfigScript =
     ? `window.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-config-endpoint", pending: true };\nwindow.__MF_RUNTIME_CONFIG_ENDPOINT__ = ${JSON.stringify(runtimeConfigEndpoint)};\n`
     : `window.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
 const runtimeConfigJson = JSON.stringify(asyncRuntimeConfig, null, 2);
+const runtimeConfigFailureJson = JSON.stringify(
+  {
+    error: "runtime config request failed",
+    secretSentinel: runtimeConfigFailureSecret,
+    source: "host-runtime-config-json-error",
+  },
+  null,
+  2
+);
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
@@ -368,9 +380,22 @@ function installRuntimeConfigScript(devServer) {
     response.end(runtimeConfigScript);
   });
   devServer.app.get(runtimeConfigEndpoint, (_request, response) => {
-    response.setHeader("Cache-Control", "no-store");
-    response.setHeader("Content-Type", "application/json");
-    response.end(runtimeConfigJson);
+    const send = () => {
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Content-Type", "application/json");
+      if (runtimeConfigJsonMode === "error") {
+        response.statusCode = 500;
+        response.end(runtimeConfigFailureJson);
+        return;
+      }
+      if (runtimeConfigJsonMode === "invalid") {
+        response.end('{"source":"host-runtime-config-json-invalid",');
+        return;
+      }
+      response.end(runtimeConfigJson);
+    };
+    if (runtimeConfigJsonDelayMs > 0) setTimeout(send, runtimeConfigJsonDelayMs);
+    else send();
   });
 }
 

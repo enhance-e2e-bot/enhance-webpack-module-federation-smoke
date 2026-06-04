@@ -10,10 +10,12 @@ const remoteExposeMode = process.env.REMOTE_EXPOSE_MODE ?? "normal";
 const strictReact18 = process.env.REMOTE_STRICT_REACT_18 === "1";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
-const exposes =
-  remoteExposeMode === "missing-panel"
-    ? { "./UnexpectedPanel": "./remote/src/RemotePanel.jsx" }
-    : { "./RemotePanel": "./remote/src/RemotePanel.jsx" };
+const exposesByMode = {
+  "missing-panel": { "./UnexpectedPanel": "./remote/src/RemotePanel.jsx" },
+  "named-only": { "./RemotePanel": "./remote/src/RemotePanelNamedOnly.jsx" },
+  normal: { "./RemotePanel": "./remote/src/RemotePanel.jsx" },
+};
+const exposes = exposesByMode[remoteExposeMode] ?? exposesByMode.normal;
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);

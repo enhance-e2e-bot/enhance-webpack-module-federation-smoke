@@ -144,6 +144,7 @@ async function readRuntime() {
     vanillaLoads: window.__mfVanillaLoads || [],
     vueLoads: window.__mfVueLoads || [],
     svelteLoads: window.__mfSvelteLoads || [],
+    wrongExportModuleLoaded: Boolean(window.__mfWrongExportModuleLoaded),
     overlayPresent: Boolean(document.querySelector("enhance-overlay")),
     hasEnhanceStatusPage: Boolean(document.querySelector("enhance-overlay")?.hasAttribute("data-host-status-page")),
     bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
@@ -201,6 +202,30 @@ function assertMissingExposeRuntime(runtime, network) {
   return expected;
 }
 
+function assertWrongExportRuntime(runtime, network) {
+  const expected = assertSurvivingRuntime(runtime);
+  const errorText = `${runtime.remoteErrorHeading || ""}\n${runtime.remoteErrorDetail || ""}`;
+  if (runtime.remotePanelPresent || !runtime.remoteErrorPanelPresent || runtime.remoteErrorAction !== "Reload remote") {
+    throw new Error(`Wrong remote export shape did not stay scoped to the remote error panel: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!/(default|lazy|element type|undefined|module|resolved|promise)/i.test(errorText)) {
+    throw new Error(`Remote error did not describe an invalid lazy export shape: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!runtime.wrongExportModuleLoaded) {
+    throw new Error(`Wrong-export module did not execute before React lazy failed: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Wrong-export remoteEntry loaded but was not recorded as loaded: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Wrong-export remoteEntry did not return 200 before render failed: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (runtime.widgetPanelPresent) {
+    throw new Error(`Nested widget UI should not render when the parent lazy export shape is invalid: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  return expected;
+}
+
 function assertRecoveredRuntime(runtime, network) {
   const expected = assertSurvivingRuntime(runtime);
   const expectedRemote = matchingCopy(remoteCopyOptions, runtime.remoteHeading);
@@ -254,6 +279,45 @@ if (mode === "missing") {
   const expected = assertMissingExposeRuntime(runtime, network);
 
   await startFreshOverlaySession(page, { name: "remote-contract-missing" });
+  await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
+  await waitForSurvivingSurfaces();
+  await clearComposer(page);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
+  const detailText = runtime.remoteErrorDetail || "Remote panel error";
+  const selections = [];
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-host-action", expectedText: expected.expectedHost.action }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-error-detail", expectedText: detailText }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-error-action", expectedText: "Reload remote" }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-vanilla-action", expectedText: expected.expectedVanilla.action }));
+  selections.push(
+    await selectShadowAndAssertFresh(page, {
+      hostSelector: "#mf-vue-shadow-host",
+      selector: "#mf-vue-action",
+      expectedText: expected.expectedVue.action,
+    })
+  );
+  selections.push(
+    await selectShadowAndAssertFresh(page, {
+      hostSelector: "#mf-svelte-shadow-host",
+      selector: "#mf-svelte-action",
+      expectedText: expected.expectedSvelte.action,
+    })
+  );
+  await ensureInspectorOff(page);
+  page.close();
+  console.log(JSON.stringify({ runtime, selections: selections.length, networkEvents: network.length }, null, 2));
+} else if (mode === "wrong-export") {
+  await setFederationParamsAndReload();
+  await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
+  await waitForSurvivingSurfaces();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  const runtime = await readRuntime();
+  const network = summarizeNetwork(page.events);
+  const expected = assertWrongExportRuntime(runtime, network);
+
+  await startFreshOverlaySession(page, { name: "remote-contract-wrong-export" });
   await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
   await waitForSurvivingSurfaces();
   await clearComposer(page);

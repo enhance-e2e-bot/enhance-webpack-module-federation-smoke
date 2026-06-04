@@ -19,6 +19,7 @@ import {
   remoteHmrHost,
   remoteLoopbackUrl,
   remotePort,
+  remoteRuntimeUrl,
   remoteUrl,
   selectAndAssertFresh,
   selectShadowAndAssertFresh,
@@ -27,20 +28,24 @@ import {
   svelteHmrHost,
   svelteLoopbackUrl,
   sveltePort,
+  svelteRuntimeUrl,
   svelteUrl,
   vanillaHmrHost,
-  vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
   vanillaPort,
+  vanillaRuntimeBaseUrl,
   vanillaUrl,
   vueHmrHost,
   vueLoopbackUrl,
   vuePort,
+  vueRuntimeUrl,
   vueUrl,
   widgetHmrHost,
   widgetLoopbackUrl,
   widgetPort,
-  widgetUrl
+  widgetRuntimeUrl,
+  widgetUrl,
+  wsUrlForHost
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -48,11 +53,11 @@ const page = await connectPreview(port);
 
 await page.evaluate(`(() => {
   const url = new URL(location.href);
-  url.searchParams.set("remote", ${JSON.stringify(remoteLoopbackUrl)});
-  url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
-  url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackBaseUrl)});
-  url.searchParams.set("vue", ${JSON.stringify(vueLoopbackUrl)});
-  url.searchParams.set("svelte", ${JSON.stringify(svelteLoopbackUrl)});
+  url.searchParams.set("remote", ${JSON.stringify(remoteRuntimeUrl)});
+  url.searchParams.set("widget", ${JSON.stringify(widgetRuntimeUrl)});
+  url.searchParams.set("vanilla", ${JSON.stringify(vanillaRuntimeBaseUrl)});
+  url.searchParams.set("vue", ${JSON.stringify(vueRuntimeUrl)});
+  url.searchParams.set("svelte", ${JSON.stringify(svelteRuntimeUrl)});
   location.href = url.toString();
 })()`);
 
@@ -169,19 +174,19 @@ const network = page.events
 if (!runtime.overlayPresent || runtime.bodyHasDevServerStatus) {
   throw new Error(`Bad dynamic remote baseline: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.remoteScriptSrc !== `${remoteLoopbackUrl}/remoteEntry.js`) {
+if (runtime.remoteScriptSrc !== `${remoteRuntimeUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic remote script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.widgetScriptSrc !== `${widgetLoopbackUrl}/remoteEntry.js`) {
+if (runtime.widgetScriptSrc !== `${widgetRuntimeUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic widget script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.vanillaScriptSrc !== `${vanillaLoopbackBaseUrl}/remoteEntry.js`) {
+if (runtime.vanillaScriptSrc !== `${vanillaRuntimeBaseUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic vanilla script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.vueScriptSrc !== `${vueLoopbackUrl}/remoteEntry.js`) {
+if (runtime.vueScriptSrc !== `${vueRuntimeUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic vue script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.svelteScriptSrc !== `${svelteLoopbackUrl}/remoteEntry.js`) {
+if (runtime.svelteScriptSrc !== `${svelteRuntimeUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic svelte script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (
@@ -220,104 +225,104 @@ if (
 ) {
   throw new Error(`Dynamic svelte mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
-  throw new Error(`Dynamic widget asset did not load from loopback widget origin: ${JSON.stringify(runtime, null, 2)}`);
+if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetRuntimeUrl}/`)) {
+  throw new Error(`Dynamic widget asset did not load from runtime widget origin: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
+if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteRuntimeUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic remote load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetRuntimeUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic widget load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
+if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaRuntimeBaseUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic vanilla load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.vueLoads.some((load) => load.status === "loaded" && load.url === `${vueLoopbackUrl}/remoteEntry.js`)) {
+if (!runtime.vueLoads.some((load) => load.status === "loaded" && load.url === `${vueRuntimeUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic vue load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.svelteLoads.some((load) => load.status === "loaded" && load.url === `${svelteLoopbackUrl}/remoteEntry.js`)) {
+if (!runtime.svelteLoads.some((load) => load.status === "loaded" && load.url === `${svelteRuntimeUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic svelte load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
-  throw new Error(`Did not observe loopback remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteRuntimeUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe runtime remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
-  throw new Error(`Did not observe loopback widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetRuntimeUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe runtime widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
-  throw new Error(`Did not observe loopback vanilla remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaRuntimeBaseUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe runtime vanilla remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vueLoopbackUrl}/remoteEntry.js`)) {
-  throw new Error(`Did not observe loopback vue remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vueRuntimeUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe runtime vue remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${svelteLoopbackUrl}/remoteEntry.js`)) {
-  throw new Error(`Did not observe loopback svelte remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${svelteRuntimeUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe runtime svelte remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${vanillaLoopbackBaseUrl}/`) &&
+      event.url.startsWith(`${vanillaRuntimeBaseUrl}/`) &&
       event.url.includes("VanillaIsland")
   )
 ) {
-  throw new Error(`Did not observe loopback vanilla federated chunk from prefixed path: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime vanilla federated chunk from prefixed path: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${vueLoopbackUrl}/`) &&
+      event.url.startsWith(`${vueRuntimeUrl}/`) &&
       event.url.includes("VueIsland")
   )
 ) {
-  throw new Error(`Did not observe loopback vue federated chunk: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime vue federated chunk: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${svelteLoopbackUrl}/`) &&
+      event.url.startsWith(`${svelteRuntimeUrl}/`) &&
       event.url.includes("SvelteIsland")
   )
 ) {
-  throw new Error(`Did not observe loopback svelte federated chunk: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime svelte federated chunk: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.startsWith(`${widgetRuntimeUrl}/`) &&
       event.url.includes("widget-lazy-metric")
   )
 ) {
-  throw new Error(`Did not observe loopback widget lazy chunk: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime widget lazy chunk: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.startsWith(`${widgetRuntimeUrl}/`) &&
       event.url.includes("widget-worker")
   )
 ) {
-  throw new Error(`Did not observe loopback widget worker script fetch: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime widget worker script fetch: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
     (event) =>
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
-      event.url.startsWith(`${widgetLoopbackUrl}/`) &&
+      event.url.startsWith(`${widgetRuntimeUrl}/`) &&
       event.url.includes("widget-badge.svg")
   )
 ) {
-  throw new Error(`Did not observe loopback widget asset: ${JSON.stringify(network, null, 2)}`);
+  throw new Error(`Did not observe runtime widget asset: ${JSON.stringify(network, null, 2)}`);
 }
 const remoteHmrUrls = hmrSocketUrls({ url: remoteUrl, loopbackUrl: remoteLoopbackUrl, configuredHost: remoteHmrHost, port: remotePort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && remoteHmrUrls.includes(event.url))) {
@@ -350,7 +355,8 @@ if (
 const directHostHmrUrls = [
   `${hostUrl.replace("http://", "ws://")}${hostHmrPath}`,
   `ws://127.0.0.1:${hostPort}${hostHmrPath}`,
-  ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}${hostHmrPath}`] : []),
+  wsUrlForHost("::1", hostPort, hostHmrPath),
+  ...(hostHmrHost ? [wsUrlForHost(hostHmrHost, hostPort, hostHmrPath)] : []),
 ];
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
@@ -494,6 +500,11 @@ console.log(
   JSON.stringify(
     {
       runtime,
+      remoteRuntimeUrl,
+      widgetRuntimeUrl,
+      vanillaRuntimeBaseUrl,
+      vueRuntimeUrl,
+      svelteRuntimeUrl,
       selected: currentRemoteCopy.action,
       widget: currentWidgetCopy.action,
       vanilla: currentVanillaCopy.action,

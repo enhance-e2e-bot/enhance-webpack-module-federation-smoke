@@ -19,51 +19,56 @@ const vueHmrHost = process.env.VUE_HMR_HOST;
 const sveltePort = process.env.SVELTE_PORT ?? "4582";
 const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
+const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
 const { ModuleFederationPlugin } = webpack.container;
-const hostOrigins = [`http://localhost:${hostPort}`, `http://127.0.0.1:${hostPort}`];
+
+function formatUrlHost(host) {
+  if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
+  return host;
+}
+
+function originFor(protocol, host, port) {
+  return `${protocol}://${formatUrlHost(host)}:${port}`;
+}
+
+function loopbackOrigins(protocol, port) {
+  return [originFor(protocol, "localhost", port), originFor(protocol, "127.0.0.1", port), originFor(protocol, "::1", port)];
+}
+
+const hostOrigins = loopbackOrigins("http", hostPort);
 const remoteOrigins = [
-  `http://localhost:${remotePort}`,
-  `http://127.0.0.1:${remotePort}`,
-  `http://localhost:${widgetPort}`,
-  `http://127.0.0.1:${widgetPort}`,
-  `http://localhost:${vanillaPort}`,
-  `http://127.0.0.1:${vanillaPort}`,
-  `http://localhost:${vuePort}`,
-  `http://127.0.0.1:${vuePort}`,
-  `http://localhost:${sveltePort}`,
-  `http://127.0.0.1:${sveltePort}`,
+  ...loopbackOrigins("http", remotePort),
+  ...loopbackOrigins("http", widgetPort),
+  ...loopbackOrigins("http", vanillaPort),
+  ...loopbackOrigins("http", vuePort),
+  ...loopbackOrigins("http", sveltePort),
 ];
-const backendOrigins = [`http://localhost:${backendPort}`, `http://127.0.0.1:${backendPort}`];
+const backendOrigins = loopbackOrigins("http", backendPort);
+const httpSchemeSources = hostIpv6CspSchemes ? ["http:"] : [];
+const websocketSchemeSources = hostIpv6CspSchemes ? ["ws:"] : [];
 const websocketOrigins = [
-  `ws://localhost:${hostPort}`,
-  `ws://127.0.0.1:${hostPort}`,
-  ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}`] : []),
-  `ws://localhost:${remotePort}`,
-  `ws://127.0.0.1:${remotePort}`,
-  ...(remoteHmrHost ? [`ws://${remoteHmrHost}:${remotePort}`] : []),
-  `ws://localhost:${widgetPort}`,
-  `ws://127.0.0.1:${widgetPort}`,
-  ...(widgetHmrHost ? [`ws://${widgetHmrHost}:${widgetPort}`] : []),
-  `ws://localhost:${vanillaPort}`,
-  `ws://127.0.0.1:${vanillaPort}`,
-  ...(vanillaHmrHost ? [`ws://${vanillaHmrHost}:${vanillaPort}`] : []),
-  `ws://localhost:${vuePort}`,
-  `ws://127.0.0.1:${vuePort}`,
-  ...(vueHmrHost ? [`ws://${vueHmrHost}:${vuePort}`] : []),
-  `ws://localhost:${sveltePort}`,
-  `ws://127.0.0.1:${sveltePort}`,
-  ...(svelteHmrHost ? [`ws://${svelteHmrHost}:${sveltePort}`] : []),
-  `ws://localhost:${backendPort}`,
-  `ws://127.0.0.1:${backendPort}`,
+  ...loopbackOrigins("ws", hostPort),
+  ...(hostHmrHost ? [originFor("ws", hostHmrHost, hostPort)] : []),
+  ...loopbackOrigins("ws", remotePort),
+  ...(remoteHmrHost ? [originFor("ws", remoteHmrHost, remotePort)] : []),
+  ...loopbackOrigins("ws", widgetPort),
+  ...(widgetHmrHost ? [originFor("ws", widgetHmrHost, widgetPort)] : []),
+  ...loopbackOrigins("ws", vanillaPort),
+  ...(vanillaHmrHost ? [originFor("ws", vanillaHmrHost, vanillaPort)] : []),
+  ...loopbackOrigins("ws", vuePort),
+  ...(vueHmrHost ? [originFor("ws", vueHmrHost, vuePort)] : []),
+  ...loopbackOrigins("ws", sveltePort),
+  ...(svelteHmrHost ? [originFor("ws", svelteHmrHost, sveltePort)] : []),
+  ...loopbackOrigins("ws", backendPort),
 ];
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-eval' 'unsafe-inline' ${remoteOrigins.join(" ")}`,
-  `connect-src 'self' ${hostOrigins.join(" ")} ${remoteOrigins.join(" ")} ${backendOrigins.join(" ")} ${websocketOrigins.join(" ")}`,
+  `script-src 'self' 'unsafe-eval' 'unsafe-inline' ${remoteOrigins.join(" ")} ${httpSchemeSources.join(" ")}`,
+  `connect-src 'self' ${hostOrigins.join(" ")} ${remoteOrigins.join(" ")} ${backendOrigins.join(" ")} ${websocketOrigins.join(" ")} ${httpSchemeSources.join(" ")} ${websocketSchemeSources.join(" ")}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: ${remoteOrigins.join(" ")}`,
+  `img-src 'self' data: ${remoteOrigins.join(" ")} ${httpSchemeSources.join(" ")}`,
   "font-src 'self' data:",
-  `frame-src 'self' http://127.0.0.1:${vanillaPort}`,
+  `frame-src 'self' http://127.0.0.1:${vanillaPort} ${originFor("http", "::1", vanillaPort)} ${httpSchemeSources.join(" ")}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "base-uri 'self'",

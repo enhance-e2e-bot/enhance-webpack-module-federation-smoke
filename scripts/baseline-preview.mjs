@@ -52,7 +52,8 @@ import {
   widgetLoopbackUrl,
   widgetPort,
   widgetSourceMapSecret,
-  widgetUrl
+  widgetUrl,
+  wsUrlForHost
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -348,7 +349,8 @@ if (
 const directHostHmrUrls = [
   `${hostUrl.replace("http://", "ws://")}${hostHmrPath}`,
   `ws://127.0.0.1:${hostPort}${hostHmrPath}`,
-  ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}${hostHmrPath}`] : []),
+  wsUrlForHost("::1", hostPort, hostHmrPath),
+  ...(hostHmrHost ? [wsUrlForHost(hostHmrHost, hostPort, hostHmrPath)] : []),
 ];
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);

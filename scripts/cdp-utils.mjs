@@ -14,20 +14,37 @@ export const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 export const vuePort = Number(process.env.VUE_PORT ?? "4581");
 export const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 export const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
+export const remoteRuntimeHost = process.env.REMOTE_RUNTIME_HOST;
+export const widgetRuntimeHost = process.env.WIDGET_RUNTIME_HOST;
+export const vanillaRuntimeHost = process.env.VANILLA_RUNTIME_HOST;
+export const vueRuntimeHost = process.env.VUE_RUNTIME_HOST;
+export const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST;
 export const hostUrl = `http://localhost:${hostPort}`;
 export const remoteUrl = `http://localhost:${remotePort}`;
 export const remoteLoopbackUrl = `http://127.0.0.1:${remotePort}`;
+export const remoteIpv6Url = httpUrlForHost("::1", remotePort);
+export const remoteRuntimeUrl = remoteRuntimeHost ? httpUrlForHost(remoteRuntimeHost, remotePort) : remoteLoopbackUrl;
 export const widgetUrl = `http://localhost:${widgetPort}`;
 export const widgetLoopbackUrl = `http://127.0.0.1:${widgetPort}`;
+export const widgetIpv6Url = httpUrlForHost("::1", widgetPort);
+export const widgetRuntimeUrl = widgetRuntimeHost ? httpUrlForHost(widgetRuntimeHost, widgetPort) : widgetLoopbackUrl;
 export const vanillaUrl = `http://localhost:${vanillaPort}`;
 export const vanillaLoopbackUrl = `http://127.0.0.1:${vanillaPort}`;
+export const vanillaIpv6Url = httpUrlForHost("::1", vanillaPort);
+export const vanillaRuntimeUrl = vanillaRuntimeHost ? httpUrlForHost(vanillaRuntimeHost, vanillaPort) : vanillaLoopbackUrl;
 export const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 export const vanillaBaseUrl = `${vanillaUrl}${vanillaPathPrefix}`;
 export const vanillaLoopbackBaseUrl = `${vanillaLoopbackUrl}${vanillaPathPrefix}`;
+export const vanillaIpv6BaseUrl = `${vanillaIpv6Url}${vanillaPathPrefix}`;
+export const vanillaRuntimeBaseUrl = `${vanillaRuntimeUrl}${vanillaPathPrefix}`;
 export const vueUrl = `http://localhost:${vuePort}`;
 export const vueLoopbackUrl = `http://127.0.0.1:${vuePort}`;
+export const vueIpv6Url = httpUrlForHost("::1", vuePort);
+export const vueRuntimeUrl = vueRuntimeHost ? httpUrlForHost(vueRuntimeHost, vuePort) : vueLoopbackUrl;
 export const svelteUrl = `http://localhost:${sveltePort}`;
 export const svelteLoopbackUrl = `http://127.0.0.1:${sveltePort}`;
+export const svelteIpv6Url = httpUrlForHost("::1", sveltePort);
+export const svelteRuntimeUrl = svelteRuntimeHost ? httpUrlForHost(svelteRuntimeHost, sveltePort) : svelteLoopbackUrl;
 export const backendUrl = `http://localhost:${backendPort}`;
 export const hostSourceMapSecret = "source-map-only-federation-host-secret-durable";
 export const remoteSourceMapSecret = "source-map-only-federation-remote-secret-durable";
@@ -53,11 +70,25 @@ export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 
+export function formatUrlHost(host) {
+  if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
+  return host;
+}
+
+export function httpUrlForHost(host, port) {
+  return `http://${formatUrlHost(host)}:${port}`;
+}
+
+export function wsUrlForHost(host, port, path = "/ws") {
+  return `ws://${formatUrlHost(host)}:${port}${path}`;
+}
+
 export function hmrSocketUrls({ url, loopbackUrl, configuredHost, port, path = "/ws" }) {
   return [
     `${url.replace("http://", "ws://")}${path}`,
     `${loopbackUrl.replace("http://", "ws://")}${path}`,
-    ...(configuredHost ? [`ws://${configuredHost}:${port}${path}`] : []),
+    wsUrlForHost("::1", port, path),
+    ...(configuredHost ? [wsUrlForHost(configuredHost, port, path)] : []),
   ];
 }
 

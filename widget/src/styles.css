@@ -1,0 +1,23 @@
+.widget-panel {
+  background: #fff;
+  border: 2px solid #5c6239;
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.widget-panel .action {
+  background: #5e4e88;
+}
+
+.widget-panel .secondary {
+  background: #57636f;
+}
+
+.widget-portal-zone {
+  bottom: 82px;
+  left: 28px;
+  position: fixed;
+  z-index: 22;
+}

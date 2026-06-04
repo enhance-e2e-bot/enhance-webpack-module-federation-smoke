@@ -1,7 +1,42 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { remoteCopy } from "./copy";
 import "./styles.css";
+
+const WidgetBadge = lazy(() => import("widgetFederation/WidgetBadge"));
+
+class WidgetErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+
+  componentDidCatch(error) {
+    window.__mfWidgetBoundaryError = error instanceof Error ? error.message : String(error);
+  }
+
+  render() {
+    if (this.state.message) {
+      return (
+        <section className="widget-panel widget-error-panel" id="mf-widget-error-panel">
+          <h3 id="mf-widget-error-heading">Widget panel error</h3>
+          <p className="data-row" id="mf-widget-error-detail">
+            {this.state.message}
+          </p>
+          <button className="action danger" id="mf-widget-error-action" onClick={() => location.reload()}>
+            Reload widget
+          </button>
+        </section>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
@@ -80,6 +115,11 @@ export default function RemotePanel({ backendOrigin }) {
           {socket}
         </p>
       </section>
+      <WidgetErrorBoundary>
+        <Suspense fallback={<p id="mf-widget-fallback">loading widget federation panel</p>}>
+          <WidgetBadge backendOrigin={backendOrigin} />
+        </Suspense>
+      </WidgetErrorBoundary>
       {portalHost
         ? createPortal(
             <button className="action danger" id="mf-remote-portal-action" data-testid="mf-remote:portal/action">

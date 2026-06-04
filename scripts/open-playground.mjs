@@ -13,12 +13,13 @@ const existingLocal = await dashboard.evaluate("window.enhanceDesktop.getLocalPl
 const existing = existingLocal.find(
   (playground) => playground.host?.projectPath === projectPath && playground.host?.devServerUrl === hostUrl
 );
+const expectedName = `Webpack Module Federation Smoke ${hostPort}`;
 
 let playgroundId = existing?.playgroundId;
 let createResult = null;
-if (!playgroundId) {
+if (!playgroundId || existing?.name !== expectedName) {
   createResult = await dashboard.evaluate(`window.enhanceDesktop.createLocalPlayground({
-    name: ${JSON.stringify(`Webpack Module Federation Smoke ${hostPort}`)},
+    name: ${JSON.stringify(expectedName)},
     projectPath: ${JSON.stringify(projectPath)},
     devServerUrl: ${JSON.stringify(hostUrl)}
   })`);

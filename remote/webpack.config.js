@@ -5,7 +5,48 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
+const dynamicWidget = `promise new Promise((resolve, reject) => {
+  const params = new URLSearchParams(window.location.search);
+  const widgetBase = (window.__MF_WIDGET_URL__ || params.get("widget") || "http://localhost:${widgetPort}").replace(/\\/$/, "");
+  const remoteEntryUrl = widgetBase + "/remoteEntry.js";
+  window.__mfWidgetLoads = window.__mfWidgetLoads || [];
+  window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
+  const existing = document.querySelector("script[data-dynamic-federation-remote='widgetFederation'][src='" + remoteEntryUrl + "']");
+  function resolveContainer() {
+    const container = window.widgetFederation;
+    if (!container) {
+      window.__mfWidgetLoads.push({ status: "missing-container", url: remoteEntryUrl, at: Date.now() });
+      reject(new Error("widget container missing " + remoteEntryUrl));
+      return;
+    }
+    window.__mfWidgetLoads.push({ status: "loaded", url: remoteEntryUrl, at: Date.now() });
+    resolve({
+      get: (request) => container.get(request),
+      init: (shareScope) => {
+        if (!container.__enhanceMfInit) container.__enhanceMfInit = container.init(shareScope);
+        return container.__enhanceMfInit;
+      },
+    });
+  }
+  if (existing) {
+    existing.addEventListener("load", resolveContainer, { once: true });
+    existing.addEventListener("error", () => reject(new Error("widget remoteEntry load failed " + remoteEntryUrl)), { once: true });
+    if (window.widgetFederation) resolveContainer();
+    return;
+  }
+  const script = document.createElement("script");
+  script.src = remoteEntryUrl;
+  script.async = true;
+  script.dataset.dynamicFederationRemote = "widgetFederation";
+  script.onload = resolveContainer;
+  script.onerror = () => {
+    window.__mfWidgetLoads.push({ status: "error", url: remoteEntryUrl, at: Date.now() });
+    reject(new Error("widget remoteEntry load failed " + remoteEntryUrl));
+  };
+  document.head.appendChild(script);
+})`;
 
 export default {
   mode: "development",
@@ -49,6 +90,9 @@ export default {
       exposes: {
         "./RemotePanel": "./remote/src/RemotePanel.jsx",
       },
+      remotes: {
+        widgetFederation: dynamicWidget,
+      },
       shared: {
         react: { singleton: true, requiredVersion: false },
         "react-dom": { singleton: true, requiredVersion: false },
@@ -56,6 +100,7 @@ export default {
     }),
     new webpack.DefinePlugin({
       "process.env.MF_BACKEND_PORT": JSON.stringify(backendPort),
+      "process.env.MF_WIDGET_PORT": JSON.stringify(widgetPort),
     }),
     new HtmlWebpackPlugin({ template: "./remote/public/index.html" }),
   ],

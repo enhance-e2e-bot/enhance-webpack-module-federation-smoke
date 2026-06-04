@@ -1,8 +1,10 @@
 const port = Number(process.env.BACKEND_PORT ?? "8541");
 const hostPort = Number(process.env.HOST_PORT ?? "4577");
 const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
+const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 const hostOrigin = `http://localhost:${hostPort}`;
 const remoteOrigin = `http://localhost:${remotePort}`;
+const widgetOrigin = `http://localhost:${widgetPort}`;
 
 function secret(name) {
   return `${name}-${port}`;
@@ -10,7 +12,14 @@ function secret(name) {
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || hostOrigin;
-  const allowed = new Set([hostOrigin, remoteOrigin, `http://127.0.0.1:${hostPort}`, `http://127.0.0.1:${remotePort}`]);
+  const allowed = new Set([
+    hostOrigin,
+    remoteOrigin,
+    widgetOrigin,
+    `http://127.0.0.1:${hostPort}`,
+    `http://127.0.0.1:${remotePort}`,
+    `http://127.0.0.1:${widgetPort}`,
+  ]);
   return {
     "Access-Control-Allow-Origin": allowed.has(origin) ? origin : hostOrigin,
     "Access-Control-Allow-Headers": "content-type, authorization",
@@ -50,6 +59,14 @@ const server = Bun.serve({
         label: "real backend federation remote profile",
         detail: "real backend federation remote detail",
         secret: secret("backend-secret-federation-remote"),
+      });
+    }
+
+    if (url.pathname === "/api/widget-profile") {
+      return json(request, {
+        label: "real backend federation widget profile",
+        detail: "real backend federation widget detail",
+        secret: secret("backend-secret-federation-widget"),
       });
     }
 

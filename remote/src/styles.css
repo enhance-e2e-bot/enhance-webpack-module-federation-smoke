@@ -1,5 +1,5 @@
 .remote-panel {
-  border-color: #72543a;
+  border-color: #446885;
 }
 
 .remote-panel .action {
@@ -19,6 +19,10 @@
   right: 28px;
   position: fixed;
   z-index: 21;
+}
+
+.widget-error-panel {
+  border-color: #8a4058;
 }
 
 dialog,

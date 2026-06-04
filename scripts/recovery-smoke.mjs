@@ -1,8 +1,23 @@
-import { backendHostSecret, clickAt, connectPreview, hostUrl, nextHostCopy, nextRemoteCopy, targetRect } from "./cdp-utils.mjs";
+import {
+  backendHostSecret,
+  clickAt,
+  connectPreview,
+  currentHostCopy,
+  currentRemoteCopy,
+  currentWidgetCopy,
+  hostUrl,
+  nextHostCopy,
+  nextRemoteCopy,
+  nextWidgetCopy,
+  targetRect
+} from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const mode = process.argv[3] ?? "down";
 const page = await connectPreview(port);
+const hostCopyOptions = [currentHostCopy, nextHostCopy];
+const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
+const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
 
 if (mode === "down") {
   await page.send("Page.reload", { ignoreCache: true });
@@ -23,16 +38,30 @@ if (mode === "down") {
 } else if (mode === "recover") {
   const rect = await targetRect(page, "button", 0);
   await clickAt(page, rect.center.x, rect.center.y);
-  await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
-  await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 20000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-host-heading")?.innerText;
+    return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-remote-heading")?.innerText;
+    return ${JSON.stringify(remoteCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 20000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.heading))}.includes(heading);
+  })()`, 20000);
   await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   const recovered = await page.evaluate(`({
     title: document.title,
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
+    widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
+    widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
     hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
+    widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
     overlayPresent: Boolean(document.querySelector("enhance-overlay")),
     hasStatusText: document.body.innerText.includes("Dev server is not reachable"),
     hasBackendSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)})

@@ -1,9 +1,17 @@
-import { backendHostSecret, connectPreview, hostSourceMapSecret, nextHostCopy, currentRemoteCopy } from "./cdp-utils.mjs";
+import {
+  backendHostSecret,
+  connectPreview,
+  currentRemoteCopy,
+  currentWidgetCopy,
+  hostSourceMapSecret,
+  nextHostCopy
+} from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const page = await connectPreview(port);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -12,6 +20,7 @@ const runtime = await page.evaluate(`({
   hostDuplicateTexts: [...document.querySelectorAll("[data-testid='mf-host-duplicate-action']")].map((node) => node.innerText),
   hostGeneratedAction: document.querySelector("#mf-host-generated-action")?.innerText,
   remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
+  widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
   hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
   hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,

@@ -2,59 +2,82 @@ import {
   backendUrl,
   clearComposer,
   clickAt,
-  clickOverlayButton,
   connectPreview,
+  ensureInspectorOn,
   ensureInspectorOff,
   hostUrl,
+  minimizeOverlayChat,
+  currentHostCopy,
+  currentRemoteCopy,
+  currentWidgetCopy,
   nextHostCopy,
   nextRemoteCopy,
+  nextWidgetCopy,
+  selectAndAssertFresh,
+  startFreshOverlaySession,
   storeSummary,
   targetRect
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const page = await connectPreview(port);
-await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 15000);
-await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 15000);
-await clearComposer(page);
-await page.send("Page.reload", { ignoreCache: true });
+const hostCopyOptions = [currentHostCopy, nextHostCopy];
+const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
+const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
+await page.waitFor(`(() => {
+  const heading = document.querySelector("#mf-host-heading")?.innerText;
+  return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await page.waitFor(`(() => {
+  const heading = document.querySelector("#mf-remote-heading")?.innerText;
+  return ${JSON.stringify(remoteCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await page.waitFor(`(() => {
+  const heading = document.querySelector("#mf-widget-heading")?.innerText;
+  return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await startFreshOverlaySession(page, { name: "selection" });
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
-await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 10000);
-await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 10000);
+const headings = await page.evaluate(`(() => ({
+  host: document.querySelector("#mf-host-heading")?.innerText,
+  remote: document.querySelector("#mf-remote-heading")?.innerText,
+  widget: document.querySelector("#mf-widget-heading")?.innerText
+}))()`);
+const expectedHost = hostCopyOptions.find((copy) => copy.heading === headings.host);
+const expectedRemote = remoteCopyOptions.find((copy) => copy.heading === headings.remote);
+const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === headings.widget);
+if (!expectedHost || !expectedRemote || !expectedWidget) {
+  throw new Error(`Unexpected federation headings: ${JSON.stringify(headings)}`);
+}
 await clearComposer(page);
-await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
+await ensureInspectorOn(page);
+await minimizeOverlayChat(page);
 
 async function select(selector, expectedText, index = 0) {
-  const rect = await targetRect(page, selector, index);
-  if (!rect) throw new Error(`Missing target ${selector}`);
-  await clickAt(page, rect.center.x, rect.center.y);
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const store = await storeSummary(page);
-  if (!store.allXml.includes(expectedText)) {
-    throw new Error(`Selected XML missing ${expectedText}: ${JSON.stringify({ selector, rect, store }, null, 2)}`);
-  }
-  if (store.leakedSecrets.length > 0) {
-    throw new Error(`Secret leaked into selected context: ${JSON.stringify(store, null, 2)}`);
-  }
-  return { rect, store };
+  return await selectAndAssertFresh(page, { selector, expectedText, index });
 }
 
 const selections = [];
-selections.push(await select("#mf-host-action", nextHostCopy.action));
-selections.push(await select("[data-testid='mf-host-duplicate-action']", nextHostCopy.duplicateSecond, 1));
-selections.push(await select("#mf-host-generated-action", nextHostCopy.generatedAction));
+selections.push(await select("#mf-host-action", expectedHost.action));
+selections.push(await select("[data-testid='mf-host-duplicate-action']", expectedHost.duplicateSecond, 1));
+selections.push(await select("#mf-host-generated-action", expectedHost.generatedAction));
 selections.push(await select("#mf-host-backend-profile", "real backend federation host profile"));
-selections.push(await select("#mf-remote-action", nextRemoteCopy.action));
-selections.push(await select("[data-testid='mf-remote-duplicate-action']", nextRemoteCopy.duplicateSecond, 1));
-selections.push(await select("#mf-remote-portal-action", nextRemoteCopy.portalAction));
+selections.push(await select("#mf-remote-action", expectedRemote.action));
+selections.push(await select("[data-testid='mf-remote-duplicate-action']", expectedRemote.duplicateSecond, 1));
+selections.push(await select("#mf-remote-portal-action", expectedRemote.portalAction));
 selections.push(await select("#mf-remote-backend-profile", "real backend federation remote profile"));
+selections.push(await select("#mf-widget-action", expectedWidget.action));
+selections.push(await select("[data-testid='mf-widget-duplicate-action']", expectedWidget.duplicateSecond, 1));
+selections.push(await select("#mf-widget-portal-action", expectedWidget.portalAction));
+selections.push(await select("#mf-widget-backend-profile", "real backend federation widget profile"));
 
 const dialogButton = await targetRect(page, "#mf-remote-dialog-open");
 await ensureInspectorOff(page);
 await clickAt(page, dialogButton.center.x, dialogButton.center.y);
 await new Promise((resolve) => setTimeout(resolve, 300));
-await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
-selections.push(await select("#mf-remote-dialog-action", nextRemoteCopy.dialogAction));
+await ensureInspectorOn(page);
+await minimizeOverlayChat(page);
+selections.push(await select("#mf-remote-dialog-action", expectedRemote.dialogAction));
 const dialogStillOpenAfterOverlayClick = await page.evaluate(`document.querySelector("#mf-remote-dialog")?.open === true`);
 if (!dialogStillOpenAfterOverlayClick) throw new Error("Remote dialog dismissed while interacting with overlay controls");
 await page.evaluate(`document.querySelector("#mf-remote-dialog")?.close()`);
@@ -63,15 +86,17 @@ await ensureInspectorOff(page);
 const popoverOpen = await targetRect(page, "#mf-remote-popover-open");
 await clickAt(page, popoverOpen.center.x, popoverOpen.center.y);
 await new Promise((resolve) => setTimeout(resolve, 300));
-await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
-selections.push(await select("#mf-remote-popover-action", nextRemoteCopy.popoverAction));
+await ensureInspectorOn(page);
+await minimizeOverlayChat(page);
+selections.push(await select("#mf-remote-popover-action", expectedRemote.popoverAction));
 const popoverStillOpenAfterOverlayClick = await page.evaluate(`document.querySelector("#mf-remote-popover")?.matches(":popover-open") === true`);
 if (!popoverStillOpenAfterOverlayClick) throw new Error("Remote popover dismissed while interacting with overlay controls");
 
 await ensureInspectorOff(page);
 await page.evaluate(`location.href = ${JSON.stringify(`${backendUrl}/oauth/start?callback=`)} + encodeURIComponent(${JSON.stringify(`${hostUrl}/callback`)})`);
-await page.waitFor(`document.querySelector("#mf-oauth-action")?.innerText === ${JSON.stringify(nextHostCopy.callbackAction)}`, 10000);
-await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
+await page.waitFor(`document.querySelector("#mf-oauth-action")?.innerText === ${JSON.stringify(expectedHost.callbackAction)}`, 10000);
+await ensureInspectorOn(page);
+await minimizeOverlayChat(page);
 selections.push(await select("#mf-oauth-query", "state=federation-state-ok"));
 selections.push(await select("#mf-oauth-hash", "plainHash=kept"));
 const oauthStore = await storeSummary(page);

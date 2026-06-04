@@ -1,14 +1,20 @@
 import {
   backendHostSecret,
   backendRemoteSecret,
+  backendWidgetSecret,
   backendUrl,
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentWidgetCopy,
+  hostPort,
   hostSourceMapSecret,
   remoteSourceMapSecret,
   remoteLoopbackUrl,
-  remoteUrl
+  remoteUrl,
+  widgetLoopbackUrl,
+  widgetSourceMapSecret,
+  widgetUrl
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -16,8 +22,10 @@ const page = await connectPreview(port);
 await page.send("Page.reload", { ignoreCache: true });
 await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
+await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 1500));
 
 const runtime = await page.evaluate(`(() => {
@@ -31,20 +39,28 @@ const runtime = await page.evaluate(`(() => {
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
     remoteAction: document.querySelector("#mf-remote-action")?.innerText,
     remotePortalAction: document.querySelector("#mf-remote-portal-action")?.innerText,
+    widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+    widgetAction: document.querySelector("#mf-widget-action")?.innerText,
+    widgetPortalAction: document.querySelector("#mf-widget-portal-action")?.innerText,
     hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
+    widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
     hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
     hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
     remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
+    widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
     rootBackground: getComputedStyle(document.documentElement).backgroundColor,
     hostPanelBorder: getComputedStyle(document.querySelector(".host-panel")).borderTopColor,
     remotePanelBorder: getComputedStyle(document.querySelector(".remote-panel")).borderTopColor,
+    widgetPanelBorder: getComputedStyle(document.querySelector(".widget-panel")).borderTopColor,
     overlayPresent: Boolean(overlay),
     overlayButtons: root ? [...root.querySelectorAll("button")].length : 0,
     bodyHasBackendHostSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)}),
     bodyHasBackendRemoteSecret: document.body.innerText.includes(${JSON.stringify(backendRemoteSecret)}),
+    bodyHasBackendWidgetSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
-    bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)})
+    bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
+    bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)})
   };
 })()`);
 
@@ -72,15 +88,17 @@ const network = page.events
     };
   });
 
-if (runtime.title !== "enhance-local-mode-smoke.GybPPb — Module Federation Host Smoke") {
+if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
   throw new Error(`Unexpected title: ${runtime.title}`);
 }
 if (!runtime.overlayPresent) throw new Error("Overlay is missing");
 if (
   runtime.bodyHasBackendHostSecret ||
   runtime.bodyHasBackendRemoteSecret ||
+  runtime.bodyHasBackendWidgetSecret ||
   runtime.bodyHasHostSourceMapSecret ||
-  runtime.bodyHasRemoteSourceMapSecret
+  runtime.bodyHasRemoteSourceMapSecret ||
+  runtime.bodyHasWidgetSourceMapSecret
 ) {
   throw new Error(`Secret sentinel leaked into body text: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -90,12 +108,27 @@ if (runtime.rootBackground !== currentHostCopy.rootBackground || runtime.hostPan
 if (runtime.remotePanelBorder !== currentRemoteCopy.remotePanelBorder) {
   throw new Error(`Remote CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (runtime.widgetPanelBorder !== currentWidgetCopy.widgetPanelBorder) {
+  throw new Error(`Widget CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
   throw new Error(`Did not observe bridged host HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
 const remoteEntryUrls = [`${remoteUrl}/remoteEntry.js`, `${remoteLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && remoteEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
+const widgetEntryUrls = [`${widgetUrl}/remoteEntry.js`, `${widgetLoopbackUrl}/remoteEntry.js`];
+if (!network.some((event) => event.method === "Network.responseReceived" && widgetEntryUrls.includes(event.url))) {
+  throw new Error(`Did not observe widget remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
+const remoteHmrUrls = [`${remoteUrl.replace("http://", "ws://")}/ws`, `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`];
+if (!network.some((event) => event.method === "Network.webSocketCreated" && remoteHmrUrls.includes(event.url))) {
+  throw new Error(`Did not observe direct remote HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
+}
+const widgetHmrUrls = [`${widgetUrl.replace("http://", "ws://")}/ws`, `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`];
+if (!network.some((event) => event.method === "Network.webSocketCreated" && widgetHmrUrls.includes(event.url))) {
+  throw new Error(`Did not observe direct widget HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.startsWith(`${backendUrl.replace("http://", "ws://")}/socket`))) {
   throw new Error(`Did not observe direct backend WebSocket: ${JSON.stringify(network, null, 2)}`);
@@ -105,6 +138,9 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/remote-profile`)) {
   throw new Error(`Did not observe direct backend remote HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
+  throw new Error(`Did not observe direct backend widget HTTP: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

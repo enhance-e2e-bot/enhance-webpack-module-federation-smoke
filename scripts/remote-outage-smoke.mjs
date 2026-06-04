@@ -2,15 +2,20 @@ import {
   backendUrl,
   clearComposer,
   clickAt,
-  clickOverlayButton,
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentWidgetCopy,
+  ensureInspectorOn,
   ensureInspectorOff,
+  minimizeOverlayChat,
   nextHostCopy,
   nextRemoteCopy,
+  nextWidgetCopy,
   remoteLoopbackUrl,
-  storeSummary,
+  selectAndAssertFresh,
+  startFreshOverlaySession,
+  widgetLoopbackUrl,
   targetRect
 } from "./cdp-utils.mjs";
 
@@ -20,25 +25,11 @@ const page = await connectPreview(port);
 const hostCopyOptions = [currentHostCopy, nextHostCopy];
 const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
 
-async function select(selector, expectedText) {
-  const rect = await targetRect(page, selector);
-  if (!rect) throw new Error(`Missing target ${selector}`);
-  await clickAt(page, rect.center.x, rect.center.y);
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const store = await storeSummary(page);
-  if (!store.allXml.includes(expectedText)) {
-    throw new Error(`Selected XML missing ${expectedText}: ${JSON.stringify({ selector, rect, store }, null, 2)}`);
-  }
-  if (store.leakedSecrets.length > 0) {
-    throw new Error(`Secret leaked into selected context: ${JSON.stringify(store, null, 2)}`);
-  }
-  return { rect, store };
-}
-
 if (mode === "down") {
   await page.evaluate(`(() => {
     const url = new URL(location.href);
     url.searchParams.set("remote", ${JSON.stringify(remoteLoopbackUrl)});
+    url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
     history.replaceState(null, "", url.toString());
   })()`);
   await page.send("Page.reload", { ignoreCache: true });
@@ -73,11 +64,14 @@ if (mode === "down") {
     throw new Error(`Remote outage did not record failed dynamic remote load: ${JSON.stringify(runtime, null, 2)}`);
   }
 
+  await startFreshOverlaySession(page, { name: "remote-down" });
+  await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 20000);
   await clearComposer(page);
-  await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
   const selections = [];
-  selections.push(await select("#mf-host-action", expectedHost.action));
-  selections.push(await select("#mf-remote-error-action", "Reload remote"));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-host-action", expectedText: expectedHost.action }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-error-action", expectedText: "Reload remote" }));
   await ensureInspectorOff(page);
   page.close();
   console.log(JSON.stringify({ runtime, selections: selections.length }, null, 2));
@@ -88,7 +82,12 @@ if (mode === "down") {
     const heading = document.querySelector("#mf-remote-heading")?.innerText;
     return heading === ${JSON.stringify(currentRemoteCopy.heading)} || heading === ${JSON.stringify(nextRemoteCopy.heading)};
   })()`, 25000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return heading === ${JSON.stringify(currentWidgetCopy.heading)} || heading === ${JSON.stringify(nextWidgetCopy.heading)};
+  })()`, 25000);
   await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
   await new Promise((resolve) => setTimeout(resolve, 1000));
 
   const runtime = await page.evaluate(`(() => ({
@@ -97,10 +96,15 @@ if (mode === "down") {
     hostHeading: document.querySelector("#mf-host-heading")?.innerText,
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
     remoteAction: document.querySelector("#mf-remote-action")?.innerText,
+    widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+    widgetAction: document.querySelector("#mf-widget-action")?.innerText,
     hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
     remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
     remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
+    widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
+    widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
     remoteLoads: window.__mfRemoteLoads || [],
+    widgetLoads: window.__mfWidgetLoads || [],
     overlayPresent: Boolean(document.querySelector("enhance-overlay")),
     remoteErrorPanelPresent: Boolean(document.querySelector("#mf-remote-error-panel")),
     bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
@@ -134,22 +138,43 @@ if (mode === "down") {
     });
 
   const expectedRemote = remoteCopyOptions.find((copy) => copy.heading === runtime.remoteHeading);
-  if (!runtime.overlayPresent || runtime.remoteErrorPanelPresent || runtime.bodyHasDevServerStatus || !expectedRemote) {
+  const expectedWidget = [currentWidgetCopy, nextWidgetCopy].find((copy) => copy.heading === runtime.widgetHeading);
+  if (!runtime.overlayPresent || runtime.remoteErrorPanelPresent || runtime.bodyHasDevServerStatus || !expectedRemote || !expectedWidget) {
     throw new Error(`Remote did not recover cleanly: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
     throw new Error(`Recovered remote load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
   }
+  if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Recovered widget load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
+  }
   if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
     throw new Error(`Did not observe recovered remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Did not observe recovered widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
   }
   if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/remote-profile`)) {
     throw new Error(`Recovered remote backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
   }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
+    throw new Error(`Recovered widget backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
+  }
 
+  await startFreshOverlaySession(page, { name: "remote-recover" });
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-remote-heading")?.innerText;
+    return heading === ${JSON.stringify(currentRemoteCopy.heading)} || heading === ${JSON.stringify(nextRemoteCopy.heading)};
+  })()`, 25000);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return heading === ${JSON.stringify(currentWidgetCopy.heading)} || heading === ${JSON.stringify(nextWidgetCopy.heading)};
+  })()`, 25000);
   await clearComposer(page);
-  await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
-  const selection = await select("#mf-remote-action", expectedRemote.action);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
+  const selection = await selectAndAssertFresh(page, { selector: "#mf-remote-action", expectedText: expectedRemote.action });
+  await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expectedWidget.action });
   await ensureInspectorOff(page);
   page.close();
   console.log(JSON.stringify({ runtime, selection: selection.rect }, null, 2));

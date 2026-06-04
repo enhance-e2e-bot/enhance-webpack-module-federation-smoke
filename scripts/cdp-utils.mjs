@@ -2,43 +2,26 @@ export const projectPath =
   "/Users/haziqnordin/Development/enhance-adversarial-smoke-fixtures/enhance-webpack-module-federation-smoke";
 export const hostPort = Number(process.env.HOST_PORT ?? "4577");
 export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
+export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 export const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 export const hostUrl = `http://localhost:${hostPort}`;
 export const remoteUrl = `http://localhost:${remotePort}`;
 export const remoteLoopbackUrl = `http://127.0.0.1:${remotePort}`;
+export const widgetUrl = `http://localhost:${widgetPort}`;
+export const widgetLoopbackUrl = `http://127.0.0.1:${widgetPort}`;
 export const backendUrl = `http://localhost:${backendPort}`;
 export const hostSourceMapSecret = "source-map-only-federation-host-secret-durable";
 export const remoteSourceMapSecret = "source-map-only-federation-remote-secret-durable";
+export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-durable";
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
+export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 
 export const currentHostCopy = {
-  heading: "future federation host heading 2026-06-05",
-  action: "Future federation host action 2026-06-05",
-  duplicateFirst: "Future federation host duplicate first 2026-06-05",
-  duplicateSecond: "Future federation host duplicate second 2026-06-05",
-  generatedAction: "Future federation host generated action 2026-06-05",
-  callbackAction: "Future federation OAuth action 2026-06-05",
-  rootBackground: "rgb(242, 247, 244)",
-  hostPanelBorder: "rgb(48, 111, 118)"
-};
-
-export const currentRemoteCopy = {
-  heading: "future federation remote heading 2026-06-05",
-  action: "Future federation remote action 2026-06-05",
-  duplicateFirst: "Future federation remote duplicate first 2026-06-05",
-  duplicateSecond: "Future federation remote duplicate second 2026-06-05",
-  dialogAction: "Future federation remote dialog action 2026-06-05",
-  popoverAction: "Future federation remote popover action 2026-06-05",
-  portalAction: "Future federation remote portal action 2026-06-05",
-  remotePanelBorder: "rgb(114, 84, 58)"
-};
-
-export const nextHostCopy = {
   heading: "resilient federation host heading 2026-06-05",
   action: "Resilient federation host action 2026-06-05",
   duplicateFirst: "Resilient federation host duplicate first 2026-06-05",
@@ -49,7 +32,7 @@ export const nextHostCopy = {
   hostPanelBorder: "rgb(88, 105, 62)"
 };
 
-export const nextRemoteCopy = {
+export const currentRemoteCopy = {
   heading: "resilient federation remote heading 2026-06-05",
   action: "Resilient federation remote action 2026-06-05",
   duplicateFirst: "Resilient federation remote duplicate first 2026-06-05",
@@ -58,6 +41,46 @@ export const nextRemoteCopy = {
   popoverAction: "Resilient federation remote popover action 2026-06-05",
   portalAction: "Resilient federation remote portal action 2026-06-05",
   remotePanelBorder: "rgb(68, 104, 133)"
+};
+
+export const currentWidgetCopy = {
+  heading: "resilient federation widget heading 2026-06-05",
+  action: "Resilient federation widget action 2026-06-05",
+  duplicateFirst: "Resilient federation widget duplicate first 2026-06-05",
+  duplicateSecond: "Resilient federation widget duplicate second 2026-06-05",
+  portalAction: "Resilient federation widget portal action 2026-06-05",
+  widgetPanelBorder: "rgb(92, 98, 57)"
+};
+
+export const nextHostCopy = {
+  heading: "polished federation host heading 2026-06-05",
+  action: "Polished federation host action 2026-06-05",
+  duplicateFirst: "Polished federation host duplicate first 2026-06-05",
+  duplicateSecond: "Polished federation host duplicate second 2026-06-05",
+  generatedAction: "Polished federation host generated action 2026-06-05",
+  callbackAction: "Polished federation OAuth action 2026-06-05",
+  rootBackground: "rgb(239, 244, 247)",
+  hostPanelBorder: "rgb(107, 79, 104)"
+};
+
+export const nextRemoteCopy = {
+  heading: "polished federation remote heading 2026-06-05",
+  action: "Polished federation remote action 2026-06-05",
+  duplicateFirst: "Polished federation remote duplicate first 2026-06-05",
+  duplicateSecond: "Polished federation remote duplicate second 2026-06-05",
+  dialogAction: "Polished federation remote dialog action 2026-06-05",
+  popoverAction: "Polished federation remote popover action 2026-06-05",
+  portalAction: "Polished federation remote portal action 2026-06-05",
+  remotePanelBorder: "rgb(79, 118, 95)"
+};
+
+export const nextWidgetCopy = {
+  heading: "polished federation widget heading 2026-06-05",
+  action: "Polished federation widget action 2026-06-05",
+  duplicateFirst: "Polished federation widget duplicate first 2026-06-05",
+  duplicateSecond: "Polished federation widget duplicate second 2026-06-05",
+  portalAction: "Polished federation widget portal action 2026-06-05",
+  widgetPanelBorder: "rgb(106, 87, 68)"
 };
 
 export class CdpClient {
@@ -187,6 +210,19 @@ export async function clickOverlayButton(page, labels) {
   return rect;
 }
 
+export async function minimizeOverlayChat(page) {
+  const rect = await overlayButtonRect(page, ["Minimize"]);
+  if (!rect) return;
+  await clickAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+export async function ensureInspectorOn(page) {
+  const rect = await overlayButtonRect(page, ["Disable inspector"]);
+  if (rect) return;
+  await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
+}
+
 export async function ensureInspectorOff(page) {
   const rect = await overlayButtonRect(page, ["Disable inspector"]);
   if (rect) {
@@ -228,9 +264,11 @@ export async function storeSummary(page) {
     const secrets = ${JSON.stringify([
       backendHostSecret,
       backendRemoteSecret,
+      backendWidgetSecret,
       backendFormSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,
+      widgetSourceMapSecret,
       oauthCodeSecret,
       oauthClientSecret,
       oauthAccessTokenSecret
@@ -299,4 +337,47 @@ export async function clearComposer(page) {
       localStorage.setItem(key, JSON.stringify(store));
     }
   })()`);
+}
+
+export async function startFreshOverlaySession(page, { name = "smoke" } = {}) {
+  const session = await page.evaluate(`(() => {
+    const url = new URL(location.href);
+    const playground = url.searchParams.get("playground") || "playground";
+    const currentSession = url.searchParams.get("session") || "";
+    const prefix = currentSession.includes(":") ? currentSession.slice(0, currentSession.indexOf(":")) : playground;
+    const slug = ${JSON.stringify(name)}.replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const nextSession = prefix + ":ses_" + slug + "_" + Date.now().toString(36);
+    url.searchParams.set("session", nextSession);
+    location.href = url.toString();
+    return { url: url.toString(), session: nextSession };
+  })()`);
+  await page.waitFor(`new URL(location.href).searchParams.get("session") === ${JSON.stringify(session.session)}`, 10000);
+  return session;
+}
+
+export async function selectAndAssertFresh(page, { selector, expectedText, index = 0, timeoutMs = 4000 }) {
+  const rect = await targetRect(page, selector, index);
+  if (!rect) throw new Error(`Missing target ${selector}`);
+  const before = await storeSummary(page);
+  const beforeIds = new Set(before.contextPills.map((pill) => pill.id));
+  await clickAt(page, rect.center.x, rect.center.y);
+  let store = null;
+  let selectedPill = null;
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    store = await storeSummary(page);
+    const newPills = store.contextPills.filter((pill) => !beforeIds.has(pill.id));
+    selectedPill = newPills.at(-1) ?? null;
+    if (selectedPill?.xml?.includes(expectedText)) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!selectedPill?.xml?.includes(expectedText)) {
+    throw new Error(
+      `Newest selected XML missing ${expectedText}: ${JSON.stringify({ selector, rect, selectedPill, store }, null, 2)}`
+    );
+  }
+  if (store.leakedSecrets.length > 0) {
+    throw new Error(`Secret leaked into selected context: ${JSON.stringify(store, null, 2)}`);
+  }
+  return { rect, selectedPill, store };
 }

@@ -1,0 +1,157 @@
+import {
+  backendUrl,
+  clearComposer,
+  clickAt,
+  connectPreview,
+  currentRemoteCopy,
+  currentWidgetCopy,
+  ensureInspectorOn,
+  ensureInspectorOff,
+  minimizeOverlayChat,
+  nextRemoteCopy,
+  nextWidgetCopy,
+  selectAndAssertFresh,
+  startFreshOverlaySession,
+  targetRect,
+  widgetLoopbackUrl,
+} from "./cdp-utils.mjs";
+
+const port = Number(process.argv[2] ?? "55555");
+const mode = process.argv[3] ?? "down";
+const page = await connectPreview(port);
+const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
+const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
+
+if (mode === "down") {
+  await page.evaluate(`(() => {
+    const url = new URL(location.href);
+    url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
+    history.replaceState(null, "", url.toString());
+  })()`);
+  await page.send("Page.reload", { ignoreCache: true });
+  await page.waitFor(`document.querySelector("#mf-widget-error-action")?.innerText === "Reload widget"`, 20000);
+  await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+
+  const runtime = await page.evaluate(`(() => ({
+    url: location.href,
+    remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
+    remoteAction: document.querySelector("#mf-remote-action")?.innerText,
+    remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
+    remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
+    widgetPanelPresent: Boolean(document.querySelector("#mf-widget-panel")),
+    widgetErrorHeading: document.querySelector("#mf-widget-error-heading")?.innerText,
+    widgetErrorAction: document.querySelector("#mf-widget-error-action")?.innerText,
+    widgetLoads: window.__mfWidgetLoads || [],
+    overlayPresent: Boolean(document.querySelector("enhance-overlay")),
+    hasEnhanceStatusPage: Boolean(document.querySelector("enhance-overlay")?.hasAttribute("data-host-status-page")),
+    bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
+    bodyHasBackendSecret: document.body.innerText.includes("backend-secret-federation")
+  }))()`);
+
+  const expectedRemote = remoteCopyOptions.find((copy) => copy.heading === runtime.remoteHeading);
+  if (
+    !runtime.overlayPresent ||
+    runtime.hasEnhanceStatusPage ||
+    runtime.bodyHasDevServerStatus ||
+    runtime.widgetPanelPresent ||
+    !expectedRemote
+  ) {
+    throw new Error(`Unexpected widget outage state: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (runtime.remoteBackendProfile !== "real backend federation remote profile") {
+    throw new Error(`Remote did not survive widget outage: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!runtime.widgetLoads.some((load) => load.status === "error" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Widget outage did not record failed dynamic remote load: ${JSON.stringify(runtime, null, 2)}`);
+  }
+
+  await startFreshOverlaySession(page, { name: "widget-down" });
+  await page.waitFor(`document.querySelector("#mf-widget-error-action")?.innerText === "Reload widget"`, 20000);
+  await clearComposer(page);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
+  const selections = [];
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-action", expectedText: expectedRemote.action }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-widget-error-action", expectedText: "Reload widget" }));
+  await ensureInspectorOff(page);
+  page.close();
+  console.log(JSON.stringify({ runtime, selections: selections.length }, null, 2));
+} else if (mode === "recover") {
+  const action = await targetRect(page, "#mf-widget-error-action");
+  await clickAt(page, action.center.x, action.center.y);
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return heading === ${JSON.stringify(currentWidgetCopy.heading)} || heading === ${JSON.stringify(nextWidgetCopy.heading)};
+  })()`, 25000);
+  await page.waitFor(`document.querySelector("#mf-widget-backend-socket")?.innerText === "real backend federation websocket"`, 15000);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  const runtime = await page.evaluate(`(() => ({
+    url: location.href,
+    widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+    widgetAction: document.querySelector("#mf-widget-action")?.innerText,
+    widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
+    widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
+    widgetLoads: window.__mfWidgetLoads || [],
+    overlayPresent: Boolean(document.querySelector("enhance-overlay")),
+    widgetErrorPanelPresent: Boolean(document.querySelector("#mf-widget-error-panel")),
+    bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
+    bodyHasBackendSecret: document.body.innerText.includes("backend-secret-federation")
+  }))()`);
+
+  const network = page.events
+    .filter((event) =>
+      event.method === "Network.webSocketCreated" ||
+      event.method === "Network.requestWillBeSent" ||
+      event.method === "Network.responseReceived" ||
+      event.method === "Network.loadingFailed"
+    )
+    .map((event) => {
+      if (event.method === "Network.webSocketCreated") return { method: event.method, url: event.params.url };
+      if (event.method === "Network.requestWillBeSent") return { method: event.method, type: event.params.type, url: event.params.request.url };
+      if (event.method === "Network.responseReceived") {
+        return {
+          method: event.method,
+          type: event.params.type,
+          status: event.params.response.status,
+          url: event.params.response.url,
+        };
+      }
+      return {
+        method: event.method,
+        type: event.params.type,
+        errorText: event.params.errorText,
+        requestId: event.params.requestId,
+      };
+    });
+
+  const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === runtime.widgetHeading);
+  if (!runtime.overlayPresent || runtime.widgetErrorPanelPresent || runtime.bodyHasDevServerStatus || !expectedWidget) {
+    throw new Error(`Widget did not recover cleanly: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Recovered widget load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
+    throw new Error(`Did not observe recovered widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-profile`)) {
+    throw new Error(`Recovered widget backend traffic was not direct: ${JSON.stringify(network, null, 2)}`);
+  }
+
+  await startFreshOverlaySession(page, { name: "widget-recover" });
+  await page.waitFor(`(() => {
+    const heading = document.querySelector("#mf-widget-heading")?.innerText;
+    return heading === ${JSON.stringify(currentWidgetCopy.heading)} || heading === ${JSON.stringify(nextWidgetCopy.heading)};
+  })()`, 25000);
+  await clearComposer(page);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
+  const selection = await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expectedWidget.action });
+  await ensureInspectorOff(page);
+  page.close();
+  console.log(JSON.stringify({ runtime, selection: selection.rect }, null, 2));
+} else {
+  page.close();
+  throw new Error(`Unknown outage mode ${mode}`);
+}

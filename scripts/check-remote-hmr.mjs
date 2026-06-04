@@ -1,10 +1,21 @@
-import { backendRemoteSecret, connectPreview, nextHostCopy, nextRemoteCopy, remoteSourceMapSecret } from "./cdp-utils.mjs";
+import {
+  backendRemoteSecret,
+  backendWidgetSecret,
+  connectPreview,
+  nextHostCopy,
+  nextRemoteCopy,
+  nextWidgetCopy,
+  remoteSourceMapSecret,
+  widgetSourceMapSecret
+} from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const page = await connectPreview(port);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 25000);
 await page.waitFor(`document.querySelector("#mf-remote-portal-action")?.innerText === ${JSON.stringify(nextRemoteCopy.portalAction)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(nextWidgetCopy.heading)}`, 25000);
+await page.waitFor(`document.querySelector("#mf-widget-portal-action")?.innerText === ${JSON.stringify(nextWidgetCopy.portalAction)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -13,20 +24,40 @@ const runtime = await page.evaluate(`({
   remoteAction: document.querySelector("#mf-remote-action")?.innerText,
   remoteDuplicateTexts: [...document.querySelectorAll("[data-testid='mf-remote-duplicate-action']")].map((node) => node.innerText),
   remotePortalAction: document.querySelector("#mf-remote-portal-action")?.innerText,
+  widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+  widgetAction: document.querySelector("#mf-widget-action")?.innerText,
+  widgetDuplicateTexts: [...document.querySelectorAll("[data-testid='mf-widget-duplicate-action']")].map((node) => node.innerText),
+  widgetPortalAction: document.querySelector("#mf-widget-portal-action")?.innerText,
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
+  widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
+  widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
   remotePanelBorder: getComputedStyle(document.querySelector(".remote-panel")).borderTopColor,
+  widgetPanelBorder: getComputedStyle(document.querySelector(".widget-panel")).borderTopColor,
   bodyHasBackendSecret: document.body.innerText.includes(${JSON.stringify(backendRemoteSecret)}),
-  bodyHasSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)})
+  bodyHasWidgetBackendSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetSecret)}),
+  bodyHasSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
+  bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)})
 })`);
 
 if (runtime.remoteAction !== nextRemoteCopy.action) throw new Error(`Remote action did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteDuplicateTexts[1] !== nextRemoteCopy.duplicateSecond) throw new Error(`Remote duplicate did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remotePortalAction !== nextRemoteCopy.portalAction) throw new Error(`Remote portal did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remotePanelBorder !== nextRemoteCopy.remotePanelBorder) throw new Error(`Remote CSS did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetAction !== nextWidgetCopy.action) throw new Error(`Widget action did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetDuplicateTexts[1] !== nextWidgetCopy.duplicateSecond) throw new Error(`Widget duplicate did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetPortalAction !== nextWidgetCopy.portalAction) throw new Error(`Widget portal did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetPanelBorder !== nextWidgetCopy.widgetPanelBorder) throw new Error(`Widget CSS did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote backend socket not live: ${JSON.stringify(runtime)}`);
-if (runtime.bodyHasBackendSecret || runtime.bodyHasSourceMapSecret) throw new Error(`Remote sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
+if (runtime.widgetBackendProfile !== "real backend federation widget profile") throw new Error(`Widget backend HTTP not live: ${JSON.stringify(runtime)}`);
+if (runtime.widgetBackendSocket !== "real backend federation websocket") throw new Error(`Widget backend socket not live: ${JSON.stringify(runtime)}`);
+if (
+  runtime.bodyHasBackendSecret ||
+  runtime.bodyHasWidgetBackendSecret ||
+  runtime.bodyHasSourceMapSecret ||
+  runtime.bodyHasWidgetSourceMapSecret
+) throw new Error(`Remote/widget sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
 
 page.close();
 console.log(JSON.stringify({ runtime }, null, 2));

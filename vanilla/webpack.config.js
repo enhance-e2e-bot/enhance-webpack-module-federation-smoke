@@ -2,11 +2,13 @@ import HtmlWebpackPlugin from "html-webpack-plugin";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
+import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
+const vanillaPublicPathAlias = process.env.VANILLA_PUBLIC_PATH_ALIAS;
 const vanillaPublicPath = `${vanillaPathPrefix.replace(/\/$/, "")}/`;
 const { ModuleFederationPlugin } = webpack.container;
 
@@ -39,6 +41,12 @@ export default {
     },
     historyApiFallback: true,
     hot: true,
+    setupMiddlewares: (middlewares) =>
+      addPublicPathAliasMiddleware({
+        aliasPath: vanillaPublicPathAlias,
+        middlewares,
+        targetBasePath: vanillaPathPrefix,
+      }),
     static: path.resolve(__dirname, "public"),
   },
   module: {

@@ -2,10 +2,12 @@ import HtmlWebpackPlugin from "html-webpack-plugin";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
+import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const vueHmrHost = process.env.VUE_HMR_HOST;
+const vuePublicPathAlias = process.env.VUE_PUBLIC_PATH_ALIAS;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
@@ -34,6 +36,11 @@ export default {
     },
     historyApiFallback: true,
     hot: true,
+    setupMiddlewares: (middlewares) =>
+      addPublicPathAliasMiddleware({
+        aliasPath: vuePublicPathAlias,
+        middlewares,
+      }),
     static: path.resolve(__dirname, "public"),
   },
   module: {

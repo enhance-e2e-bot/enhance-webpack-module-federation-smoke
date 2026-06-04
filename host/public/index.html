@@ -18,6 +18,65 @@
     <script src="/mf-runtime-config.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="app-shell" id="mf-preboot-shell">
+        <h1 id="mf-host-heading">steady federation host heading 2026-06-05</h1>
+        <section class="host-panel" id="mf-host-panel">
+          <h2>Host</h2>
+          <button class="action" id="mf-host-action" data-testid="mf-host-action">
+            Steady federation host action 2026-06-05
+          </button>
+          <p class="data-row" id="mf-host-backend-profile">loading host profile</p>
+          <p class="data-row" id="mf-host-backend-socket">loading socket</p>
+          <p class="data-row" id="mf-host-app-socket-message">loading host same-origin app websocket</p>
+        </section>
+        <section class="host-panel" id="mf-iframe-panel">
+          <h2>Iframe remotes</h2>
+          <iframe id="mf-same-origin-frame" title="Same origin federation frame"></iframe>
+        </section>
+        <p id="mf-remote-fallback">loading remote federation panel</p>
+        <p id="mf-vanilla-fallback">loading vanilla federation panel</p>
+        <p id="mf-vue-fallback">loading vue federation panel</p>
+        <p id="mf-svelte-fallback">loading svelte federation panel</p>
+      </main>
+    </div>
+    <script>
+      {
+        const backendOrigin = window.__MF_BACKEND_ORIGIN__;
+        fetch(`${backendOrigin}/api/host-profile`)
+          .then((response) => response.json())
+          .then((payload) => {
+            document.querySelector("#mf-host-backend-profile").textContent = payload.label;
+          });
+
+        const backendSocket = new WebSocket(`${backendOrigin.replace("http", "ws")}/socket?scope=host`);
+        backendSocket.onmessage = (event) => {
+          document.querySelector("#mf-host-backend-socket").textContent = event.data;
+          backendSocket.close();
+        };
+
+        const appSocket = new WebSocket(`${location.origin.replace("http", "ws")}/ws?scope=host-app`);
+        appSocket.onmessage = (event) => {
+          const payload = JSON.parse(event.data);
+          document.querySelector("#mf-host-app-socket-message").textContent = payload.message;
+          appSocket.close();
+        };
+
+        const sameOriginFrame = document.querySelector("#mf-same-origin-frame");
+        sameOriginFrame.srcdoc = `<!doctype html>
+<html>
+  <body>
+    <p id="mf-same-origin-iframe-backend">loading same-origin iframe backend</p>
+    <script>
+      fetch("${backendOrigin}/api/iframe-profile")
+        .then((response) => response.json())
+        .then((payload) => {
+          document.querySelector("#mf-same-origin-iframe-backend").textContent = payload.label;
+        });
+    <\/script>
+  </body>
+</html>`;
+      }
+    </script>
   </body>
 </html>

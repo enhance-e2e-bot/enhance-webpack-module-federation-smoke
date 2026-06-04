@@ -6,6 +6,7 @@ import webpack from "webpack";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
+const strictReact18 = process.env.REMOTE_STRICT_REACT_18 === "1";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
@@ -107,8 +108,12 @@ export default {
         widgetFederation: dynamicWidget,
       },
       shared: {
-        react: { singleton: true, requiredVersion: false },
-        "react-dom": { singleton: true, requiredVersion: false },
+        react: strictReact18
+          ? { singleton: true, strictVersion: true, requiredVersion: "^18.2.0" }
+          : { singleton: true, requiredVersion: false },
+        "react-dom": strictReact18
+          ? { singleton: true, strictVersion: true, requiredVersion: "^18.2.0" }
+          : { singleton: true, requiredVersion: false },
       },
     }),
     new webpack.DefinePlugin({

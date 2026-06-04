@@ -1,6 +1,8 @@
 import {
   backendHostSecret,
   backendRemoteSecret,
+  backendVanillaSecret,
+  backendVanillaShadowSecret,
   backendWidgetShadowSecret,
   backendWidgetSecret,
   backendWidgetWorkerSecret,
@@ -8,12 +10,16 @@ import {
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentVanillaCopy,
   currentWidgetCopy,
   hostPort,
   hostSourceMapSecret,
   remoteSourceMapSecret,
   remoteLoopbackUrl,
   remoteUrl,
+  vanillaLoopbackUrl,
+  vanillaSourceMapSecret,
+  vanillaUrl,
   widgetLoopbackUrl,
   widgetSourceMapSecret,
   widgetUrl
@@ -31,6 +37,10 @@ await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerTex
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowAction)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-backend-profile")?.innerText === ${JSON.stringify(currentVanillaCopy.backend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowBackend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
@@ -57,6 +67,12 @@ const runtime = await page.evaluate(`(() => {
     widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
     widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
     widgetShadowHasBackendSecret: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendWidgetShadowSecret)}) === true,
+    vanillaHeading: document.querySelector("#mf-vanilla-heading")?.innerText,
+    vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText,
+    vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
+    vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
+    vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
+    vanillaShadowHasBackendSecret: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendVanillaShadowSecret)}) === true,
     widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
     widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
     widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -71,6 +87,7 @@ const runtime = await page.evaluate(`(() => {
     hostPanelBorder: getComputedStyle(document.querySelector(".host-panel")).borderTopColor,
     remotePanelBorder: getComputedStyle(document.querySelector(".remote-panel")).borderTopColor,
     widgetPanelBorder: getComputedStyle(document.querySelector(".widget-panel")).borderTopColor,
+    vanillaPanelBorder: getComputedStyle(document.querySelector(".vanilla-remote-panel")).borderTopColor,
     overlayPresent: Boolean(overlay),
     overlayButtons: root ? [...root.querySelectorAll("button")].length : 0,
     bodyHasBackendHostSecret: document.body.innerText.includes(${JSON.stringify(backendHostSecret)}),
@@ -78,9 +95,12 @@ const runtime = await page.evaluate(`(() => {
     bodyHasBackendWidgetSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetSecret)}),
     bodyHasBackendWidgetWorkerSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetWorkerSecret)}),
     bodyHasBackendWidgetShadowSecret: document.body.innerText.includes(${JSON.stringify(backendWidgetShadowSecret)}),
+    bodyHasBackendVanillaSecret: document.body.innerText.includes(${JSON.stringify(backendVanillaSecret)}),
+    bodyHasBackendVanillaShadowSecret: document.body.innerText.includes(${JSON.stringify(backendVanillaShadowSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
     bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
-    bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)})
+    bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)}),
+    bodyHasVanillaSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vanillaSourceMapSecret)})
   };
 })()`);
 
@@ -125,10 +145,14 @@ if (
   runtime.bodyHasBackendWidgetSecret ||
   runtime.bodyHasBackendWidgetWorkerSecret ||
   runtime.bodyHasBackendWidgetShadowSecret ||
+  runtime.bodyHasBackendVanillaSecret ||
+  runtime.bodyHasBackendVanillaShadowSecret ||
   runtime.widgetShadowHasBackendSecret ||
+  runtime.vanillaShadowHasBackendSecret ||
   runtime.bodyHasHostSourceMapSecret ||
   runtime.bodyHasRemoteSourceMapSecret ||
-  runtime.bodyHasWidgetSourceMapSecret
+  runtime.bodyHasWidgetSourceMapSecret ||
+  runtime.bodyHasVanillaSourceMapSecret
 ) {
   throw new Error(`Secret sentinel leaked into body text: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -141,6 +165,9 @@ if (runtime.remotePanelBorder !== currentRemoteCopy.remotePanelBorder) {
 if (runtime.widgetPanelBorder !== currentWidgetCopy.widgetPanelBorder) {
   throw new Error(`Widget CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (runtime.vanillaPanelBorder !== currentVanillaCopy.panelBorder) {
+  throw new Error(`Vanilla CSS mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (
   runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
   runtime.widgetWorkerScriptStatus !== currentWidgetCopy.workerScriptStatus
@@ -152,6 +179,14 @@ if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.wid
 }
 if (runtime.widgetShadowAction !== currentWidgetCopy.shadowAction || runtime.widgetShadowBackend !== currentWidgetCopy.shadowBackend) {
   throw new Error(`Widget shadow output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (
+  runtime.vanillaAction !== currentVanillaCopy.action ||
+  runtime.vanillaBackendProfile !== currentVanillaCopy.backend ||
+  runtime.vanillaShadowAction !== currentVanillaCopy.shadowAction ||
+  runtime.vanillaShadowBackend !== currentVanillaCopy.shadowBackend
+) {
+  throw new Error(`Vanilla output mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
   throw new Error(`Widget asset did not render: ${JSON.stringify(runtime, null, 2)}`);
@@ -169,6 +204,10 @@ if (!network.some((event) => event.method === "Network.responseReceived" && remo
 const widgetEntryUrls = [`${widgetUrl}/remoteEntry.js`, `${widgetLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && widgetEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe widget remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
+const vanillaEntryUrls = [`${vanillaUrl}/remoteEntry.js`, `${vanillaLoopbackUrl}/remoteEntry.js`];
+if (!network.some((event) => event.method === "Network.responseReceived" && vanillaEntryUrls.includes(event.url))) {
+  throw new Error(`Did not observe vanilla remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
@@ -208,6 +247,10 @@ const widgetHmrUrls = [`${widgetUrl.replace("http://", "ws://")}/ws`, `${widgetL
 if (!network.some((event) => event.method === "Network.webSocketCreated" && widgetHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct widget HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
+const vanillaHmrUrls = [`${vanillaUrl.replace("http://", "ws://")}/ws`, `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`];
+if (!network.some((event) => event.method === "Network.webSocketCreated" && vanillaHmrUrls.includes(event.url))) {
+  throw new Error(`Did not observe direct vanilla HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.startsWith(`${backendUrl.replace("http://", "ws://")}/socket`))) {
   throw new Error(`Did not observe direct backend WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
@@ -225,6 +268,12 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-shadow`)) {
   throw new Error(`Did not observe direct backend widget shadow HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vanilla-profile`)) {
+  throw new Error(`Did not observe direct backend vanilla HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vanilla-shadow`)) {
+  throw new Error(`Did not observe direct backend vanilla shadow HTTP: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

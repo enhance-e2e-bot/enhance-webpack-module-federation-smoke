@@ -9,9 +9,11 @@ import {
   minimizeOverlayChat,
   currentHostCopy,
   currentRemoteCopy,
+  currentVanillaCopy,
   currentWidgetCopy,
   nextHostCopy,
   nextRemoteCopy,
+  nextVanillaCopy,
   nextWidgetCopy,
   selectAndAssertFresh,
   selectShadowAndAssertFresh,
@@ -25,6 +27,7 @@ const page = await connectPreview(port);
 const hostCopyOptions = [currentHostCopy, nextHostCopy];
 const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
+const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
 await page.waitFor(`(() => {
   const heading = document.querySelector("#mf-host-heading")?.innerText;
   return ${JSON.stringify(hostCopyOptions.map((copy) => copy.heading))}.includes(heading);
@@ -41,17 +44,27 @@ await page.waitFor(`(() => {
   const action = document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText;
   return ${JSON.stringify(widgetCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
 })()`, 15000);
+await page.waitFor(`(() => {
+  const heading = document.querySelector("#mf-vanilla-heading")?.innerText;
+  return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.heading))}.includes(heading);
+})()`, 15000);
+await page.waitFor(`(() => {
+  const action = document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText;
+  return ${JSON.stringify(vanillaCopyOptions.map((copy) => copy.shadowAction))}.includes(action);
+})()`, 15000);
 await startFreshOverlaySession(page, { name: "selection" });
 await page.waitFor(`document.querySelector("#mf-remote-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 const headings = await page.evaluate(`(() => ({
   host: document.querySelector("#mf-host-heading")?.innerText,
   remote: document.querySelector("#mf-remote-heading")?.innerText,
-  widget: document.querySelector("#mf-widget-heading")?.innerText
+  widget: document.querySelector("#mf-widget-heading")?.innerText,
+  vanilla: document.querySelector("#mf-vanilla-heading")?.innerText
 }))()`);
 const expectedHost = hostCopyOptions.find((copy) => copy.heading === headings.host);
 const expectedRemote = remoteCopyOptions.find((copy) => copy.heading === headings.remote);
 const expectedWidget = widgetCopyOptions.find((copy) => copy.heading === headings.widget);
-if (!expectedHost || !expectedRemote || !expectedWidget) {
+const expectedVanilla = vanillaCopyOptions.find((copy) => copy.heading === headings.vanilla);
+if (!expectedHost || !expectedRemote || !expectedWidget || !expectedVanilla) {
   throw new Error(`Unexpected federation headings: ${JSON.stringify(headings)}`);
 }
 await clearComposer(page);
@@ -92,6 +105,22 @@ selections.push(
     hostSelector: "#mf-widget-shadow-host",
     selector: "#mf-widget-shadow-backend",
     expectedText: expectedWidget.shadowBackend
+  })
+);
+selections.push(await select("#mf-vanilla-action", expectedVanilla.action));
+selections.push(await select("#mf-vanilla-backend-profile", expectedVanilla.backend));
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-vanilla-shadow-host",
+    selector: "#mf-vanilla-shadow-action",
+    expectedText: expectedVanilla.shadowAction
+  })
+);
+selections.push(
+  await selectShadowAndAssertFresh(page, {
+    hostSelector: "#mf-vanilla-shadow-host",
+    selector: "#mf-vanilla-shadow-backend",
+    expectedText: expectedVanilla.shadowBackend
   })
 );
 

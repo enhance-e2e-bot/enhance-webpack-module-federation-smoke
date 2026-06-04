@@ -2,10 +2,12 @@ import {
   backendHostSecret,
   connectPreview,
   currentRemoteCopy,
+  currentVanillaCopy,
   currentWidgetCopy,
   hostSourceMapSecret,
   nextHostCopy,
   nextRemoteCopy,
+  nextVanillaCopy,
   nextWidgetCopy
 } from "./cdp-utils.mjs";
 
@@ -13,6 +15,7 @@ const port = Number(process.argv[2] ?? "55555");
 const page = await connectPreview(port);
 const remoteCopies = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopies = [currentWidgetCopy, nextWidgetCopy];
+const vanillaCopies = [currentVanillaCopy, nextVanillaCopy];
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
 await page.waitFor(
   `${JSON.stringify(remoteCopies.map((copy) => copy.heading))}.includes(document.querySelector("#mf-remote-heading")?.innerText)`,
@@ -30,6 +33,14 @@ await page.waitFor(
   `${JSON.stringify(widgetCopies.map((copy) => copy.shadowAction))}.includes(document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText)`,
   10000
 );
+await page.waitFor(
+  `${JSON.stringify(vanillaCopies.map((copy) => copy.heading))}.includes(document.querySelector("#mf-vanilla-heading")?.innerText)`,
+  10000
+);
+await page.waitFor(
+  `${JSON.stringify(vanillaCopies.map((copy) => copy.shadowAction))}.includes(document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText)`,
+  10000
+);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -44,6 +55,11 @@ const runtime = await page.evaluate(`({
   widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
   widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
   widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
+  vanillaHeading: document.querySelector("#mf-vanilla-heading")?.innerText,
+  vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText,
+  vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
+  vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
+  vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
   hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
   hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
@@ -56,6 +72,8 @@ const expectedWidgetCopy = widgetCopies.find((copy) => copy.heading === runtime.
 if (!expectedWidgetCopy) throw new Error(`Unexpected widget state during host HMR: ${JSON.stringify(runtime)}`);
 const expectedRemoteCopy = remoteCopies.find((copy) => copy.heading === runtime.remoteHeading);
 if (!expectedRemoteCopy) throw new Error(`Unexpected remote state during host HMR: ${JSON.stringify(runtime)}`);
+const expectedVanillaCopy = vanillaCopies.find((copy) => copy.heading === runtime.vanillaHeading);
+if (!expectedVanillaCopy) throw new Error(`Unexpected vanilla state during host HMR: ${JSON.stringify(runtime)}`);
 
 if (runtime.hostAction !== nextHostCopy.action) throw new Error(`Host action did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostDuplicateTexts[1] !== nextHostCopy.duplicateSecond) throw new Error(`Host duplicate did not HMR: ${JSON.stringify(runtime)}`);
@@ -68,6 +86,10 @@ if (runtime.widgetWorkerResult !== expectedWidgetCopy.workerResult) throw new Er
 if (runtime.widgetShadowAction !== expectedWidgetCopy.shadowAction) throw new Error(`Widget shadow action changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetShadowBackend !== expectedWidgetCopy.shadowBackend) throw new Error(`Widget shadow backend changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteHeading !== expectedRemoteCopy.heading) throw new Error(`Remote state changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaAction !== expectedVanillaCopy.action) throw new Error(`Vanilla action changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaBackendProfile !== expectedVanillaCopy.backend) throw new Error(`Vanilla backend changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaShadowAction !== expectedVanillaCopy.shadowAction) throw new Error(`Vanilla shadow action changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaShadowBackend !== expectedVanillaCopy.shadowBackend) throw new Error(`Vanilla shadow backend changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendProfile !== "real backend federation host profile") throw new Error(`Host backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendEvent !== "real backend federation event stream") throw new Error(`Host backend EventSource not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendSocket !== "real backend federation websocket") throw new Error(`Host backend socket not live: ${JSON.stringify(runtime)}`);

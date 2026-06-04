@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { hostCopy } from "./copy";
 import "./styles.css";
@@ -129,6 +129,57 @@ function HostPanel({ backend }) {
   );
 }
 
+function VanillaFederationPanel({ backendOrigin }) {
+  const mountRef = useRef(null);
+  const cleanupRef = useRef(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+
+    import("vanillaFederation/VanillaIsland")
+      .then((module) => {
+        if (!active) return;
+        cleanupRef.current?.();
+        cleanupRef.current = module.mountVanillaIsland(mountRef.current, { backendOrigin });
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setError(caught instanceof Error ? caught.message : String(caught));
+      });
+
+    return () => {
+      active = false;
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, [backendOrigin]);
+
+  if (error) {
+    return (
+      <section className="host-panel remote-error-panel" id="mf-vanilla-error-panel">
+        <h2 id="mf-vanilla-error-heading">Vanilla panel error</h2>
+        <p className="data-row" id="mf-vanilla-error-detail">
+          {error}
+        </p>
+        <button className="action danger" id="mf-vanilla-error-action" onClick={() => location.reload()}>
+          Reload vanilla
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="host-panel" id="mf-vanilla-host-panel">
+      <h2>Vanilla remote</h2>
+      <div id="mf-vanilla-mount" ref={mountRef}>
+        <p id="mf-vanilla-fallback">loading vanilla federation panel</p>
+      </div>
+    </section>
+  );
+}
+
 class RemoteErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -202,6 +253,7 @@ function App() {
               <RemotePanel backendOrigin={backendOrigin} />
             </Suspense>
           </RemoteErrorBoundary>
+          <VanillaFederationPanel backendOrigin={backendOrigin} />
         </>
       ) : null}
     </main>

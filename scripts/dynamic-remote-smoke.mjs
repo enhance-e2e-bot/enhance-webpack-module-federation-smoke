@@ -4,6 +4,7 @@ import {
   connectPreview,
   currentHostCopy,
   currentRemoteCopy,
+  currentVanillaCopy,
   currentWidgetCopy,
   ensureInspectorOn,
   ensureInspectorOff,
@@ -13,6 +14,7 @@ import {
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
+  vanillaLoopbackUrl,
   widgetLoopbackUrl
 } from "./cdp-utils.mjs";
 
@@ -23,6 +25,7 @@ await page.evaluate(`(() => {
   const url = new URL(location.href);
   url.searchParams.set("remote", ${JSON.stringify(remoteLoopbackUrl)});
   url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
+  url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackUrl)});
   location.href = url.toString();
 })()`);
 
@@ -37,6 +40,10 @@ await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerTex
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(currentWidgetCopy.lazyMetric)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowAction)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(currentWidgetCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-backend-profile")?.innerText === ${JSON.stringify(currentVanillaCopy.backend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowBackend)}`, 20000);
 await new Promise((resolve) => setTimeout(resolve, 1000));
 
 const runtime = await page.evaluate(`(() => ({
@@ -53,6 +60,11 @@ const runtime = await page.evaluate(`(() => ({
   widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
   widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
   widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
+  vanillaHeading: document.querySelector("#mf-vanilla-heading")?.innerText,
+  vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText,
+  vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
+  vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
+  vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
   widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
   widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -62,11 +74,14 @@ const runtime = await page.evaluate(`(() => ({
   overlayPresent: Boolean(document.querySelector("enhance-overlay")),
   remoteLoads: window.__mfRemoteLoads || [],
   widgetLoads: window.__mfWidgetLoads || [],
+  vanillaLoads: window.__mfVanillaLoads || [],
   remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
   widgetScriptSrc: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.src || "",
+  vanillaScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.src || "",
   hostBackendDirect: document.querySelector("#mf-host-backend-profile")?.innerText,
   remoteBackendDirect: document.querySelector("#mf-remote-backend-profile")?.innerText,
   widgetBackendDirect: document.querySelector("#mf-widget-backend-profile")?.innerText,
+  vanillaBackendDirect: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
   bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable")
 }))()`);
 
@@ -109,6 +124,9 @@ if (runtime.remoteScriptSrc !== `${remoteLoopbackUrl}/remoteEntry.js`) {
 if (runtime.widgetScriptSrc !== `${widgetLoopbackUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic widget script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (runtime.vanillaScriptSrc !== `${vanillaLoopbackUrl}/remoteEntry.js`) {
+  throw new Error(`Dynamic vanilla script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (
   runtime.widgetDirectWorkerPolicy !== currentWidgetCopy.directWorkerPolicy ||
   runtime.widgetWorkerScriptStatus !== currentWidgetCopy.workerScriptStatus
@@ -121,6 +139,14 @@ if (runtime.widgetWorkerResult !== currentWidgetCopy.workerResult || runtime.wid
 if (runtime.widgetShadowAction !== currentWidgetCopy.shadowAction || runtime.widgetShadowBackend !== currentWidgetCopy.shadowBackend) {
   throw new Error(`Dynamic widget shadow mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (
+  runtime.vanillaAction !== currentVanillaCopy.action ||
+  runtime.vanillaBackendProfile !== currentVanillaCopy.backend ||
+  runtime.vanillaShadowAction !== currentVanillaCopy.shadowAction ||
+  runtime.vanillaShadowBackend !== currentVanillaCopy.shadowBackend
+) {
+  throw new Error(`Dynamic vanilla mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0 || !runtime.widgetAssetSrc.startsWith(`${widgetLoopbackUrl}/`)) {
   throw new Error(`Dynamic widget asset did not load from loopback widget origin: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -130,11 +156,17 @@ if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url ===
 if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic widget load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+  throw new Error(`Dynamic vanilla load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+  throw new Error(`Did not observe loopback vanilla remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(
@@ -175,6 +207,9 @@ if (!network.some((event) => event.method === "Network.webSocketCreated" && even
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`)) {
   throw new Error(`Did not observe direct loopback widget HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
+if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+  throw new Error(`Did not observe direct loopback vanilla HMR socket: ${JSON.stringify(network, null, 2)}`);
+}
 if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
   throw new Error(`Did not observe bridged host HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
@@ -190,11 +225,18 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/widget-shadow`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic widget shadow: ${JSON.stringify(network, null, 2)}`);
 }
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vanilla-profile`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic vanilla: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/vanilla-shadow`)) {
+  throw new Error(`Did not observe direct backend HTTP from dynamic vanilla shadow: ${JSON.stringify(network, null, 2)}`);
+}
 
 await startFreshOverlaySession(page, { name: "dynamic" });
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 15000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 20000);
 await clearComposer(page);
 await ensureInspectorOn(page);
 await minimizeOverlayChat(page);
@@ -219,17 +261,28 @@ const widgetShadowSelection = await selectShadowAndAssertFresh(page, {
   selector: "#mf-widget-shadow-action",
   expectedText: currentWidgetCopy.shadowAction
 });
+const vanillaSelection = await selectAndAssertFresh(page, {
+  selector: "#mf-vanilla-action",
+  expectedText: currentVanillaCopy.action
+});
+const vanillaShadowSelection = await selectShadowAndAssertFresh(page, {
+  hostSelector: "#mf-vanilla-shadow-host",
+  selector: "#mf-vanilla-shadow-action",
+  expectedText: currentVanillaCopy.shadowAction
+});
 const store = await storeSummary(page);
 if (
   !store.allXml.includes(currentRemoteCopy.action) ||
   !store.allXml.includes(currentWidgetCopy.action) ||
   !store.allXml.includes(currentWidgetCopy.workerResult) ||
   !store.allXml.includes(currentWidgetCopy.directWorkerPolicy) ||
-  !store.allXml.includes(currentWidgetCopy.shadowAction)
+  !store.allXml.includes(currentWidgetCopy.shadowAction) ||
+  !store.allXml.includes(currentVanillaCopy.action) ||
+  !store.allXml.includes(currentVanillaCopy.shadowAction)
 ) {
   throw new Error(
     `Dynamic remote selected XML missed remote/widget action: ${JSON.stringify(
-      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, widgetShadowSelection, store },
+      { remoteSelection, widgetSelection, widgetWorkerSelection, widgetDirectWorkerSelection, widgetShadowSelection, vanillaSelection, vanillaShadowSelection, store },
       null,
       2
     )}`
@@ -241,4 +294,4 @@ if (store.leakedSecrets.length > 0) {
 
 await ensureInspectorOff(page);
 page.close();
-console.log(JSON.stringify({ runtime, selected: currentRemoteCopy.action, widget: currentWidgetCopy.action }, null, 2));
+console.log(JSON.stringify({ runtime, selected: currentRemoteCopy.action, widget: currentWidgetCopy.action, vanilla: currentVanillaCopy.action }, null, 2));

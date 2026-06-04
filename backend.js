@@ -2,9 +2,11 @@ const port = Number(process.env.BACKEND_PORT ?? "8541");
 const hostPort = Number(process.env.HOST_PORT ?? "4577");
 const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
+const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 const hostOrigin = `http://localhost:${hostPort}`;
 const remoteOrigin = `http://localhost:${remotePort}`;
 const widgetOrigin = `http://localhost:${widgetPort}`;
+const vanillaOrigin = `http://localhost:${vanillaPort}`;
 
 function secret(name) {
   return `${name}-${port}`;
@@ -16,9 +18,11 @@ function corsHeaders(request) {
     hostOrigin,
     remoteOrigin,
     widgetOrigin,
+    vanillaOrigin,
     `http://127.0.0.1:${hostPort}`,
     `http://127.0.0.1:${remotePort}`,
     `http://127.0.0.1:${widgetPort}`,
+    `http://127.0.0.1:${vanillaPort}`,
   ]);
   return {
     "Access-Control-Allow-Origin": allowed.has(origin) ? origin : hostOrigin,
@@ -83,6 +87,22 @@ const server = Bun.serve({
         label: "real backend federation widget shadow",
         detail: "real backend federation widget shadow detail",
         secret: secret("backend-secret-federation-widget-shadow"),
+      });
+    }
+
+    if (url.pathname === "/api/vanilla-profile") {
+      return json(request, {
+        label: "real backend federation vanilla profile",
+        detail: "real backend federation vanilla detail",
+        secret: secret("backend-secret-federation-vanilla"),
+      });
+    }
+
+    if (url.pathname === "/api/vanilla-shadow") {
+      return json(request, {
+        label: "real backend federation vanilla shadow",
+        detail: "real backend federation vanilla shadow detail",
+        secret: secret("backend-secret-federation-vanilla-shadow"),
       });
     }
 

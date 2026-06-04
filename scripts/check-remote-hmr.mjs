@@ -2,6 +2,7 @@ import {
   backendRemoteSecret,
   backendWidgetSecret,
   connectPreview,
+  currentVanillaCopy,
   nextHostCopy,
   nextRemoteCopy,
   nextWidgetCopy,
@@ -22,6 +23,8 @@ await page.waitFor(`document.querySelector("#mf-widget-worker-result")?.innerTex
 await page.waitFor(`document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(nextWidgetCopy.lazyMetric)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText === ${JSON.stringify(nextWidgetCopy.shadowAction)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText === ${JSON.stringify(nextWidgetCopy.shadowBackend)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-vanilla-heading")?.innerText === ${JSON.stringify(currentVanillaCopy.heading)}`, 10000);
+await page.waitFor(`document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText === ${JSON.stringify(currentVanillaCopy.shadowAction)}`, 10000);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -40,6 +43,11 @@ const runtime = await page.evaluate(`({
   widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
   widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
   widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
+  vanillaHeading: document.querySelector("#mf-vanilla-heading")?.innerText,
+  vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText,
+  vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
+  vanillaShadowAction: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-action")?.innerText,
+  vanillaShadowBackend: document.querySelector("#mf-vanilla-shadow-host")?.shadowRoot?.querySelector("#mf-vanilla-shadow-backend")?.innerText,
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
@@ -66,6 +74,10 @@ if (runtime.widgetLazyMetric !== nextWidgetCopy.lazyMetric) throw new Error(`Wid
 if (runtime.widgetShadowAction !== nextWidgetCopy.shadowAction) throw new Error(`Widget shadow action did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetShadowBackend !== nextWidgetCopy.shadowBackend) throw new Error(`Widget shadow backend not live after HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetPanelBorder !== nextWidgetCopy.widgetPanelBorder) throw new Error(`Widget CSS did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaAction !== currentVanillaCopy.action) throw new Error(`Vanilla action changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaBackendProfile !== currentVanillaCopy.backend) throw new Error(`Vanilla backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaShadowAction !== currentVanillaCopy.shadowAction) throw new Error(`Vanilla shadow changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
+if (runtime.vanillaShadowBackend !== currentVanillaCopy.shadowBackend) throw new Error(`Vanilla shadow backend changed during remote/widget HMR: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendProfile !== "real backend federation remote profile") throw new Error(`Remote backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote backend socket not live: ${JSON.stringify(runtime)}`);
 if (runtime.widgetBackendProfile !== "real backend federation widget profile") throw new Error(`Widget backend HTTP not live: ${JSON.stringify(runtime)}`);

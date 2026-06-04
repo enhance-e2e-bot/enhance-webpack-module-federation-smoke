@@ -3,21 +3,27 @@ export const projectPath =
 export const hostPort = Number(process.env.HOST_PORT ?? "4577");
 export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
+export const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 export const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 export const hostUrl = `http://localhost:${hostPort}`;
 export const remoteUrl = `http://localhost:${remotePort}`;
 export const remoteLoopbackUrl = `http://127.0.0.1:${remotePort}`;
 export const widgetUrl = `http://localhost:${widgetPort}`;
 export const widgetLoopbackUrl = `http://127.0.0.1:${widgetPort}`;
+export const vanillaUrl = `http://localhost:${vanillaPort}`;
+export const vanillaLoopbackUrl = `http://127.0.0.1:${vanillaPort}`;
 export const backendUrl = `http://localhost:${backendPort}`;
 export const hostSourceMapSecret = "source-map-only-federation-host-secret-durable";
 export const remoteSourceMapSecret = "source-map-only-federation-remote-secret-durable";
 export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-durable";
+export const vanillaSourceMapSecret = "source-map-only-federation-vanilla-secret-durable";
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
 export const backendWidgetWorkerSecret = `backend-secret-federation-widget-worker-${backendPort}`;
 export const backendWidgetShadowSecret = `backend-secret-federation-widget-shadow-${backendPort}`;
+export const backendVanillaSecret = `backend-secret-federation-vanilla-${backendPort}`;
+export const backendVanillaShadowSecret = `backend-secret-federation-vanilla-shadow-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
@@ -60,6 +66,15 @@ export const currentWidgetCopy = {
   widgetPanelBorder: "rgb(63, 111, 108)"
 };
 
+export const currentVanillaCopy = {
+  heading: "precise federation vanilla heading 2026-06-05",
+  action: "Precise federation vanilla action 2026-06-05",
+  shadowAction: "Precise federation vanilla shadow action 2026-06-05",
+  backend: "real backend federation vanilla profile",
+  shadowBackend: "real backend federation vanilla shadow",
+  panelBorder: "rgb(84, 106, 136)"
+};
+
 export const nextHostCopy = {
   heading: "resolved federation host heading 2026-06-05",
   action: "Resolved federation host action 2026-06-05",
@@ -95,6 +110,15 @@ export const nextWidgetCopy = {
   shadowAction: "Resolved federation widget shadow action 2026-06-05",
   shadowBackend: "real backend federation widget shadow",
   widgetPanelBorder: "rgb(112, 70, 104)"
+};
+
+export const nextVanillaCopy = {
+  heading: "resolved federation vanilla heading 2026-06-05",
+  action: "Resolved federation vanilla action 2026-06-05",
+  shadowAction: "Resolved federation vanilla shadow action 2026-06-05",
+  backend: "real backend federation vanilla profile",
+  shadowBackend: "real backend federation vanilla shadow",
+  panelBorder: "rgb(105, 75, 122)"
 };
 
 export class CdpClient {
@@ -336,10 +360,13 @@ export async function storeSummary(page) {
       backendWidgetSecret,
       backendWidgetWorkerSecret,
       backendWidgetShadowSecret,
+      backendVanillaSecret,
+      backendVanillaShadowSecret,
       backendFormSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,
       widgetSourceMapSecret,
+      vanillaSourceMapSecret,
       oauthCodeSecret,
       oauthClientSecret,
       oauthAccessTokenSecret

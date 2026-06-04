@@ -1,0 +1,16 @@
+.vanilla-remote-panel {
+  background: #ffffff;
+  border: 2px solid #546a88;
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.vanilla-remote-panel .action {
+  background: #4d5f8f;
+}
+
+.vanilla-remote-panel .data-row {
+  background: #eef4f1;
+}

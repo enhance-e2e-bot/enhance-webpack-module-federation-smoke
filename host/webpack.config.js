@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
+const vanillaPort = process.env.VANILLA_PORT ?? "4580";
 const { ModuleFederationPlugin } = webpack.container;
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
@@ -49,6 +50,46 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
   };
   document.head.appendChild(script);
 })`;
+const dynamicVanilla = `promise new Promise((resolve, reject) => {
+  const params = new URLSearchParams(window.location.search);
+  const vanillaBase = (window.__MF_VANILLA_URL__ || params.get("vanilla") || "http://localhost:${vanillaPort}").replace(/\\/$/, "");
+  const remoteEntryUrl = vanillaBase + "/remoteEntry.js";
+  window.__mfVanillaLoads = window.__mfVanillaLoads || [];
+  window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
+  const existing = document.querySelector("script[data-dynamic-federation-remote='vanillaFederation'][src='" + remoteEntryUrl + "']");
+  function resolveContainer() {
+    const container = window.vanillaFederation;
+    if (!container) {
+      window.__mfVanillaLoads.push({ status: "missing-container", url: remoteEntryUrl, at: Date.now() });
+      reject(new Error("vanilla container missing " + remoteEntryUrl));
+      return;
+    }
+    window.__mfVanillaLoads.push({ status: "loaded", url: remoteEntryUrl, at: Date.now() });
+    resolve({
+      get: (request) => container.get(request),
+      init: (shareScope) => {
+        if (!container.__enhanceMfInit) container.__enhanceMfInit = container.init(shareScope);
+        return container.__enhanceMfInit;
+      },
+    });
+  }
+  if (existing) {
+    existing.addEventListener("load", resolveContainer, { once: true });
+    existing.addEventListener("error", () => reject(new Error("vanilla remoteEntry load failed " + remoteEntryUrl)), { once: true });
+    if (window.vanillaFederation) resolveContainer();
+    return;
+  }
+  const script = document.createElement("script");
+  script.src = remoteEntryUrl;
+  script.async = true;
+  script.dataset.dynamicFederationRemote = "vanillaFederation";
+  script.onload = resolveContainer;
+  script.onerror = () => {
+    window.__mfVanillaLoads.push({ status: "error", url: remoteEntryUrl, at: Date.now() });
+    reject(new Error("vanilla remoteEntry load failed " + remoteEntryUrl));
+  };
+  document.head.appendChild(script);
+})`;
 
 export default {
   mode: "development",
@@ -84,6 +125,7 @@ export default {
       name: "hostFederation",
       remotes: {
         remoteFederation: dynamicRemote,
+        vanillaFederation: dynamicVanilla,
       },
       shared: {
         react: { singleton: true, requiredVersion: false },
@@ -94,6 +136,7 @@ export default {
       "process.env.MF_BACKEND_PORT": JSON.stringify(backendPort),
       "process.env.MF_HOST_PORT": JSON.stringify(hostPort),
       "process.env.MF_REMOTE_PORT": JSON.stringify(remotePort),
+      "process.env.MF_VANILLA_PORT": JSON.stringify(vanillaPort),
     }),
     new HtmlWebpackPlugin({ template: "./host/public/index.html" }),
   ],

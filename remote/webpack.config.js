@@ -22,11 +22,17 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     if (url.pathname.endsWith("/remoteEntry.js")) return url.toString();
     url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
     return url.toString();
+  }
+  function readRuntimeRemoteEntry(scope) {
+    const remote = window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes && window.__MF_RUNTIME_CONFIG__.remotes[scope];
+    if (typeof remote === "string") return remote;
+    if (remote && typeof remote.entry === "string") return remote.entry;
+    return "";
   }`;
 const dynamicWidget = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget"), "http://localhost:${widgetPort}");
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget") || readRuntimeRemoteEntry("widgetFederation"), "http://localhost:${widgetPort}");
   window.__mfWidgetLoads = window.__mfWidgetLoads || [];
   window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='widgetFederation'][src='" + remoteEntryUrl + "']");

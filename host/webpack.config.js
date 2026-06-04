@@ -11,14 +11,19 @@ const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
+const remoteRuntimeHost = process.env.REMOTE_RUNTIME_HOST ?? "127.0.0.1";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const widgetHmrHost = process.env.WIDGET_HMR_HOST;
+const widgetRuntimeHost = process.env.WIDGET_RUNTIME_HOST ?? "127.0.0.1";
 const vanillaPort = process.env.VANILLA_PORT ?? "4580";
 const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
+const vanillaRuntimeHost = process.env.VANILLA_RUNTIME_HOST ?? "127.0.0.1";
 const vuePort = process.env.VUE_PORT ?? "4581";
 const vueHmrHost = process.env.VUE_HMR_HOST;
+const vueRuntimeHost = process.env.VUE_RUNTIME_HOST ?? "127.0.0.1";
 const sveltePort = process.env.SVELTE_PORT ?? "4582";
 const svelteHmrHost = process.env.SVELTE_HMR_HOST;
+const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST ?? "127.0.0.1";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
 const { ModuleFederationPlugin } = webpack.container;
@@ -75,17 +80,38 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "object-src 'none'",
 ].join("; ");
+const runtimeConfigSecret = "runtime-config-secret-federation-durable";
+const runtimeConfig = {
+  remotes: {
+    remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js` },
+    svelteFederation: { entry: `${originFor("http", svelteRuntimeHost, sveltePort)}/remoteEntry.js` },
+    vanillaFederation: {
+      entry: `${originFor("http", vanillaRuntimeHost, vanillaPort)}${vanillaPathPrefix}/remoteEntry.js`,
+    },
+    vueFederation: { entry: `${originFor("http", vueRuntimeHost, vuePort)}/remoteEntry.js` },
+    widgetFederation: { entry: `${originFor("http", widgetRuntimeHost, widgetPort)}/remoteEntry.js` },
+  },
+  secretSentinel: runtimeConfigSecret,
+  source: "host-runtime-config-script",
+};
+const runtimeConfigScript = `window.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
     if (url.pathname.endsWith("/remoteEntry.js")) return url.toString();
     url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
     return url.toString();
+  }
+  function readRuntimeRemoteEntry(scope) {
+    const remote = window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes && window.__MF_RUNTIME_CONFIG__.remotes[scope];
+    if (typeof remote === "string") return remote;
+    if (remote && typeof remote.entry === "string") return remote.entry;
+    return "";
   }`;
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote"), "http://localhost:${remotePort}");
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote") || readRuntimeRemoteEntry("remoteFederation"), "http://localhost:${remotePort}");
   window.__mfRemoteLoads = window.__mfRemoteLoads || [];
   window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='remoteFederation'][src='" + remoteEntryUrl + "']");
@@ -126,7 +152,7 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
 const dynamicVanilla = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla") || readRuntimeRemoteEntry("vanillaFederation"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
   window.__mfVanillaLoads = window.__mfVanillaLoads || [];
   window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vanillaFederation'][src='" + remoteEntryUrl + "']");
@@ -166,7 +192,7 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
 const dynamicVue = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue"), "http://localhost:${vuePort}");
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue") || readRuntimeRemoteEntry("vueFederation"), "http://localhost:${vuePort}");
   window.__mfVueLoads = window.__mfVueLoads || [];
   window.__mfVueLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vueFederation'][src='" + remoteEntryUrl + "']");
@@ -206,7 +232,7 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
 const dynamicSvelte = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte"), "http://localhost:${sveltePort}");
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte") || readRuntimeRemoteEntry("svelteFederation"), "http://localhost:${sveltePort}");
   window.__mfSvelteLoads = window.__mfSvelteLoads || [];
   window.__mfSvelteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='svelteFederation'][src='" + remoteEntryUrl + "']");
@@ -297,6 +323,16 @@ function installOriginCheckedAppSocket(devServer) {
   });
 }
 
+function installRuntimeConfigScript(devServer) {
+  if (!devServer.app || devServer.app.__enhanceMfRuntimeConfigInstalled) return;
+  devServer.app.__enhanceMfRuntimeConfigInstalled = true;
+  devServer.app.get("/mf-runtime-config.js", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Content-Type", "application/javascript");
+    response.end(runtimeConfigScript);
+  });
+}
+
 export default {
   mode: "development",
   devtool: "eval-source-map",
@@ -322,6 +358,7 @@ export default {
     hot: true,
     static: path.resolve(__dirname, "public"),
     setupMiddlewares: (middlewares, devServer) => {
+      installRuntimeConfigScript(devServer);
       installOriginCheckedAppSocket(devServer);
       return middlewares;
     },

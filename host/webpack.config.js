@@ -5,6 +5,7 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const hostHmrHost = process.env.HOST_HMR_HOST;
 const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
@@ -31,6 +32,7 @@ const backendOrigins = [`http://localhost:${backendPort}`, `http://127.0.0.1:${b
 const websocketOrigins = [
   `ws://localhost:${hostPort}`,
   `ws://127.0.0.1:${hostPort}`,
+  ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}`] : []),
   `ws://localhost:${remotePort}`,
   `ws://127.0.0.1:${remotePort}`,
   `ws://localhost:${widgetPort}`,
@@ -240,6 +242,7 @@ export default {
     allowedHosts: "all",
     client: {
       webSocketURL: {
+        ...(hostHmrHost ? { hostname: hostHmrHost } : {}),
         pathname: hostHmrPath,
       },
     },

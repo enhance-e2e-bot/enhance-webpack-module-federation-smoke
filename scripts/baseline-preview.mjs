@@ -19,6 +19,7 @@ import {
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
+  hostHmrHost,
   hostHmrPath,
   hostUrl,
   hostPort,
@@ -333,7 +334,11 @@ if (
 ) {
   throw new Error(`Did not observe bridged host HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-const directHostHmrUrls = [`${hostUrl.replace("http://", "ws://")}${hostHmrPath}`, `ws://127.0.0.1:${hostPort}${hostHmrPath}`];
+const directHostHmrUrls = [
+  `${hostUrl.replace("http://", "ws://")}${hostHmrPath}`,
+  `ws://127.0.0.1:${hostPort}${hostHmrPath}`,
+  ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}${hostHmrPath}`] : []),
+];
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }

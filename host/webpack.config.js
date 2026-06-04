@@ -29,6 +29,7 @@ const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
 const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
 const runtimeConfigJsonMode = process.env.RUNTIME_CONFIG_JSON_MODE ?? "ok";
 const runtimeConfigJsonDelayMs = Number(process.env.RUNTIME_CONFIG_JSON_DELAY_MS ?? "0");
+let runtimeConfigJsonVariant = process.env.RUNTIME_CONFIG_JSON_VARIANT ?? "default";
 const { ModuleFederationPlugin } = webpack.container;
 
 function formatUrlHost(host) {
@@ -104,12 +105,45 @@ const asyncRuntimeConfig = {
   asyncSecretSentinel: asyncRuntimeConfigSecret,
   source: "host-runtime-config-json",
 };
+const cacheBustedRuntimeConfig = {
+  ...asyncRuntimeConfig,
+  remotes: {
+    remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js?runtime-config=changed-remote` },
+    svelteFederation: { entry: `${originFor("http", svelteRuntimeHost, sveltePort)}/remoteEntry.js?runtime-config=changed-svelte` },
+    vanillaFederation: {
+      entry: `${originFor("http", vanillaRuntimeHost, vanillaPort)}${vanillaPathPrefix}/remoteEntry.js?runtime-config=changed-vanilla`,
+    },
+    vueFederation: { entry: `${originFor("http", vueRuntimeHost, vuePort)}/remoteEntry.js?runtime-config=changed-vue` },
+    widgetFederation: { entry: `${originFor("http", widgetRuntimeHost, widgetPort)}/remoteEntry.js?runtime-config=changed-widget` },
+  },
+  source: "host-runtime-config-json-cache-busted",
+};
+const missingWidgetRuntimeConfig = {
+  ...asyncRuntimeConfig,
+  remotes: {
+    ...asyncRuntimeConfig.remotes,
+    widgetFederation: { entry: `${originFor("http", widgetRuntimeHost, widgetPort)}/missing/remoteEntry.js?runtime-config=missing-widget` },
+  },
+  source: "host-runtime-config-json-missing-widget",
+};
+const missingRemotesRuntimeConfig = {
+  ...asyncRuntimeConfig,
+  remotes: {
+    remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/missing/remoteEntry.js?runtime-config=missing-remote` },
+    svelteFederation: { entry: `${originFor("http", svelteRuntimeHost, sveltePort)}/missing/remoteEntry.js?runtime-config=missing-svelte` },
+    vanillaFederation: {
+      entry: `${originFor("http", vanillaRuntimeHost, vanillaPort)}${vanillaPathPrefix}/missing/remoteEntry.js?runtime-config=missing-vanilla`,
+    },
+    vueFederation: { entry: `${originFor("http", vueRuntimeHost, vuePort)}/missing/remoteEntry.js?runtime-config=missing-vue` },
+    widgetFederation: { entry: `${originFor("http", widgetRuntimeHost, widgetPort)}/remoteEntry.js?runtime-config=unused-widget` },
+  },
+  source: "host-runtime-config-json-missing-remotes",
+};
 const runtimeConfigEndpoint = "/mf-runtime-config.json";
 const runtimeConfigScript =
   runtimeConfigDelivery === "async-json"
     ? `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-config-endpoint", pending: true };\nwindow.__MF_RUNTIME_CONFIG_ENDPOINT__ = ${JSON.stringify(runtimeConfigEndpoint)};\n`
     : `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
-const runtimeConfigJson = JSON.stringify(asyncRuntimeConfig, null, 2);
 const runtimeConfigFailureJson = JSON.stringify(
   {
     error: "runtime config request failed",
@@ -119,6 +153,25 @@ const runtimeConfigFailureJson = JSON.stringify(
   null,
   2
 );
+const runtimeConfigVariants = {
+  "cache-busted": cacheBustedRuntimeConfig,
+  default: asyncRuntimeConfig,
+  "missing-remotes": missingRemotesRuntimeConfig,
+  "missing-widget": missingWidgetRuntimeConfig,
+};
+
+function activeRuntimeConfigJson() {
+  const config = runtimeConfigVariants[runtimeConfigJsonVariant];
+  if (!config) throw new Error(`Unknown runtime config variant ${runtimeConfigJsonVariant}`);
+  return JSON.stringify(config, null, 2);
+}
+
+function writeRuntimeConfigControlResponse(response) {
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader("Content-Type", "application/json");
+  response.end(JSON.stringify({ mode: runtimeConfigJsonMode, variant: runtimeConfigJsonVariant }));
+}
+
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
@@ -374,6 +427,20 @@ function installOriginCheckedAppSocket(devServer) {
 function installRuntimeConfigScript(devServer) {
   if (!devServer.app || devServer.app.__enhanceMfRuntimeConfigInstalled) return;
   devServer.app.__enhanceMfRuntimeConfigInstalled = true;
+  devServer.app.get("/mf-runtime-config-control", (_request, response) => {
+    writeRuntimeConfigControlResponse(response);
+  });
+  devServer.app.post("/mf-runtime-config-control", (request, response) => {
+    const url = new URL(request.url || "/", `http://localhost:${hostPort}`);
+    const variant = url.searchParams.get("variant") || "";
+    if (!Object.hasOwn(runtimeConfigVariants, variant)) {
+      response.statusCode = 400;
+      response.end(`Unknown runtime config variant ${variant}`);
+      return;
+    }
+    runtimeConfigJsonVariant = variant;
+    writeRuntimeConfigControlResponse(response);
+  });
   devServer.app.get("/mf-runtime-config.js", (_request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Content-Type", "application/javascript");
@@ -392,7 +459,7 @@ function installRuntimeConfigScript(devServer) {
         response.end('{"source":"host-runtime-config-json-invalid",');
         return;
       }
-      response.end(runtimeConfigJson);
+      response.end(activeRuntimeConfigJson());
     };
     if (runtimeConfigJsonDelayMs > 0) setTimeout(send, runtimeConfigJsonDelayMs);
     else send();

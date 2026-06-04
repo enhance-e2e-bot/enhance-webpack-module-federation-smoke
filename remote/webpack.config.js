@@ -7,10 +7,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
+const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
+    const raw = (value || defaultBase).trim().replace(/\\/$/, "");
+    const url = new URL(raw, window.location.href);
+    if (url.pathname.endsWith("/remoteEntry.js")) return url.toString();
+    url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
+    return url.toString();
+  }`;
 const dynamicWidget = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
-  const widgetBase = (window.__MF_WIDGET_URL__ || params.get("widget") || "http://localhost:${widgetPort}").replace(/\\/$/, "");
-  const remoteEntryUrl = widgetBase + "/remoteEntry.js";
+  ${dynamicRemoteEntryResolver}
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget"), "http://localhost:${widgetPort}");
   window.__mfWidgetLoads = window.__mfWidgetLoads || [];
   window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='widgetFederation'][src='" + remoteEntryUrl + "']");

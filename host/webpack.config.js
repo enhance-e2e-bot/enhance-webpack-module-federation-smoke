@@ -11,10 +11,17 @@ const vanillaPort = process.env.VANILLA_PORT ?? "4580";
 const vuePort = process.env.VUE_PORT ?? "4581";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const { ModuleFederationPlugin } = webpack.container;
+const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
+    const raw = (value || defaultBase).trim().replace(/\\/$/, "");
+    const url = new URL(raw, window.location.href);
+    if (url.pathname.endsWith("/remoteEntry.js")) return url.toString();
+    url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
+    return url.toString();
+  }`;
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
-  const remoteBase = (window.__MF_REMOTE_URL__ || params.get("remote") || "http://localhost:${remotePort}").replace(/\\/$/, "");
-  const remoteEntryUrl = remoteBase + "/remoteEntry.js";
+  ${dynamicRemoteEntryResolver}
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote"), "http://localhost:${remotePort}");
   window.__mfRemoteLoads = window.__mfRemoteLoads || [];
   window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='remoteFederation'][src='" + remoteEntryUrl + "']");
@@ -54,8 +61,8 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
 })`;
 const dynamicVanilla = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
-  const vanillaBase = (window.__MF_VANILLA_URL__ || params.get("vanilla") || "http://localhost:${vanillaPort}${vanillaPathPrefix}").replace(/\\/$/, "");
-  const remoteEntryUrl = vanillaBase + "/remoteEntry.js";
+  ${dynamicRemoteEntryResolver}
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
   window.__mfVanillaLoads = window.__mfVanillaLoads || [];
   window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vanillaFederation'][src='" + remoteEntryUrl + "']");
@@ -94,8 +101,8 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
 })`;
 const dynamicVue = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
-  const vueBase = (window.__MF_VUE_URL__ || params.get("vue") || "http://localhost:${vuePort}").replace(/\\/$/, "");
-  const remoteEntryUrl = vueBase + "/remoteEntry.js";
+  ${dynamicRemoteEntryResolver}
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue"), "http://localhost:${vuePort}");
   window.__mfVueLoads = window.__mfVueLoads || [];
   window.__mfVueLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vueFederation'][src='" + remoteEntryUrl + "']");

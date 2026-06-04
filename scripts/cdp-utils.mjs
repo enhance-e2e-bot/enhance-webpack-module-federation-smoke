@@ -28,6 +28,7 @@ export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-d
 export const vanillaSourceMapSecret = "source-map-only-federation-vanilla-secret-durable";
 export const vueSourceMapSecret = "source-map-only-federation-vue-secret-durable";
 export const svelteSourceMapSecret = "source-map-only-federation-svelte-secret-durable";
+export const iframeSourceMapSecret = "source-map-only-federation-iframe-secret-durable";
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
@@ -39,6 +40,7 @@ export const backendVueSecret = `backend-secret-federation-vue-${backendPort}`;
 export const backendVueShadowSecret = `backend-secret-federation-vue-shadow-${backendPort}`;
 export const backendSvelteSecret = `backend-secret-federation-svelte-${backendPort}`;
 export const backendSvelteShadowSecret = `backend-secret-federation-svelte-shadow-${backendPort}`;
+export const backendIframeSecret = `backend-secret-federation-iframe-${backendPort}`;
 export const backendFormSecret = `backend-secret-federation-form-${backendPort}`;
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
@@ -50,6 +52,9 @@ export const currentHostCopy = {
   duplicateFirst: "Steady federation host duplicate first 2026-06-05",
   duplicateSecond: "Steady federation host duplicate second 2026-06-05",
   generatedAction: "Steady federation host generated action 2026-06-05",
+  iframeAction: "Steady federation same-origin iframe action 2026-06-05",
+  iframeBackend: "real backend federation iframe profile",
+  crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Steady federation OAuth action 2026-06-05",
   rootBackground: "rgb(240, 246, 241)",
   hostPanelBorder: "rgb(111, 75, 66)"
@@ -114,6 +119,9 @@ export const nextHostCopy = {
   duplicateFirst: "Resolved federation host duplicate first 2026-06-05",
   duplicateSecond: "Resolved federation host duplicate second 2026-06-05",
   generatedAction: "Resolved federation host generated action 2026-06-05",
+  iframeAction: "Resolved federation same-origin iframe action 2026-06-05",
+  iframeBackend: "real backend federation iframe profile",
+  crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Resolved federation OAuth action 2026-06-05",
   rootBackground: "rgb(247, 242, 235)",
   hostPanelBorder: "rgb(69, 94, 101)"
@@ -403,6 +411,49 @@ export async function shadowTargetRect(page, { hostSelector, selector, index = 0
   })()`);
 }
 
+export async function iframeTargetRect(page, { frameSelector, selector, index = 0 }) {
+  return await page.evaluate(`(() => {
+    const frame = document.querySelector(${JSON.stringify(frameSelector)});
+    const frameDocument = frame?.contentDocument;
+    const nodes = frameDocument ? [...frameDocument.querySelectorAll(${JSON.stringify(selector)})] : [];
+    const node = nodes[${index}];
+    if (!frame || !frameDocument || !node) return null;
+    frame.scrollIntoView({ block: "center", inline: "center" });
+    node.scrollIntoView({ block: "center", inline: "center" });
+    const frameRect = frame.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const center = {
+      x: frameRect.x + frame.clientLeft + rect.x + rect.width / 2,
+      y: frameRect.y + frame.clientTop + rect.y + rect.height / 2
+    };
+    const documentHit = document.elementFromPoint(center.x, center.y);
+    const frameHit = frameDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return {
+      frameSelector: ${JSON.stringify(frameSelector)},
+      selector: ${JSON.stringify(selector)},
+      index: ${index},
+      text: node.innerText || node.textContent || node.getAttribute("aria-label") || "",
+      tag: node.tagName,
+      id: node.id,
+      testId: node.getAttribute("data-testid"),
+      rect: { x: frameRect.x + rect.x, y: frameRect.y + rect.y, width: rect.width, height: rect.height },
+      center,
+      documentHit: documentHit ? {
+        tag: documentHit.tagName,
+        id: documentHit.id,
+        text: documentHit.innerText || documentHit.textContent || documentHit.getAttribute("aria-label") || "",
+        testId: documentHit.getAttribute("data-testid")
+      } : null,
+      frameHit: frameHit ? {
+        tag: frameHit.tagName,
+        id: frameHit.id,
+        text: frameHit.innerText || frameHit.textContent || frameHit.getAttribute("aria-label") || "",
+        testId: frameHit.getAttribute("data-testid")
+      } : null
+    };
+  })()`);
+}
+
 export async function storeSummary(page) {
   return await page.evaluate(`(() => {
     const secrets = ${JSON.stringify([
@@ -415,12 +466,17 @@ export async function storeSummary(page) {
       backendVanillaShadowSecret,
       backendVueSecret,
       backendVueShadowSecret,
+      backendSvelteSecret,
+      backendSvelteShadowSecret,
+      backendIframeSecret,
       backendFormSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,
       widgetSourceMapSecret,
       vanillaSourceMapSecret,
       vueSourceMapSecret,
+      svelteSourceMapSecret,
+      iframeSourceMapSecret,
       oauthCodeSecret,
       oauthClientSecret,
       oauthAccessTokenSecret
@@ -517,6 +573,12 @@ export async function selectShadowAndAssertFresh(page, { hostSelector, selector,
   const rect = await shadowTargetRect(page, { hostSelector, selector, index });
   if (!rect) throw new Error(`Missing shadow target ${hostSelector} ${selector}`);
   return await selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label: `${hostSelector} ${selector}` });
+}
+
+export async function selectIframeAndAssertFresh(page, { frameSelector, selector, expectedText, index = 0, timeoutMs = 4000 }) {
+  const rect = await iframeTargetRect(page, { frameSelector, selector, index });
+  if (!rect) throw new Error(`Missing iframe target ${frameSelector} ${selector}`);
+  return await selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label: `${frameSelector} ${selector}` });
 }
 
 async function selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label }) {

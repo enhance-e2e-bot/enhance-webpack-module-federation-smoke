@@ -7,8 +7,10 @@ const RemotePanel = lazy(() => import("remoteFederation/RemotePanel"));
 
 const backendPort = process.env.MF_BACKEND_PORT;
 const hostPort = process.env.MF_HOST_PORT;
+const vanillaPort = process.env.MF_VANILLA_PORT;
 const backendOrigin = `http://localhost:${backendPort}`;
 const hostOrigin = `http://localhost:${hostPort}`;
+const vanillaLoopbackOrigin = `http://127.0.0.1:${vanillaPort}`;
 
 function maskEntries(params) {
   const sensitive = /^(code|client_secret|access_token)$/i;
@@ -20,6 +22,14 @@ function maskEntries(params) {
 function navigate(path) {
   history.pushState(null, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function usePathname() {
@@ -125,6 +135,52 @@ function HostPanel({ backend }) {
           {backend.socket}
         </p>
       </section>
+    </section>
+  );
+}
+
+function HostIframePanel({ backendOrigin }) {
+  const sameOriginSrcDoc = useMemo(() => {
+    const action = escapeHtml(hostCopy.iframeAction);
+    const backendUrl = `${backendOrigin}/api/iframe-profile`;
+    return `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { color: #172329; font-family: Inter, ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; }
+      button { background: #244f63; border: 0; border-radius: 6px; color: white; font: inherit; min-height: 40px; padding: 0 14px; }
+      .data-row { background: #edf4f5; border-radius: 6px; margin: 12px 0 0; padding: 10px 12px; }
+    </style>
+  </head>
+  <body>
+    <button id="mf-same-origin-iframe-action" data-testid="mf-same-origin-iframe-action">${action}</button>
+    <p class="data-row" id="mf-same-origin-iframe-backend">loading same-origin iframe backend</p>
+    <script>
+      // source-map-only-federation-iframe-secret-durable
+      fetch(${JSON.stringify(backendUrl)})
+        .then((response) => response.json())
+        .then((payload) => {
+          document.querySelector("#mf-same-origin-iframe-backend").textContent = payload.label;
+        });
+    </script>
+  </body>
+</html>`;
+  }, [backendOrigin, hostCopy.iframeAction]);
+  const crossOriginFrameSrc = `${vanillaLoopbackOrigin}/cross-origin-frame.html?backend=${encodeURIComponent(backendOrigin)}`;
+
+  return (
+    <section className="host-panel" id="mf-iframe-panel">
+      <h2>Iframe remotes</h2>
+      <div className="iframe-grid">
+        <iframe id="mf-same-origin-frame" title="Same origin federation frame" srcDoc={sameOriginSrcDoc} />
+        <iframe
+          aria-label={hostCopy.crossOriginFrameLabel}
+          id="mf-cross-origin-frame"
+          src={crossOriginFrameSrc}
+          title={hostCopy.crossOriginFrameLabel}
+        />
+      </div>
     </section>
   );
 }
@@ -350,6 +406,7 @@ function App() {
       {route === "home" ? (
         <>
           <HostPanel backend={backend} />
+          <HostIframePanel backendOrigin={backendOrigin} />
           <RemoteErrorBoundary>
             <Suspense fallback={<p id="mf-remote-fallback">loading remote federation panel</p>}>
               <RemotePanel backendOrigin={backendOrigin} />

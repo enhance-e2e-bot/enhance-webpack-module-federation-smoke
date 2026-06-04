@@ -5,5 +5,7 @@ export const hostCopy = {
   duplicateFirst: "Steady federation host duplicate first 2026-06-05",
   duplicateSecond: "Steady federation host duplicate second 2026-06-05",
   generatedAction: "Steady federation host generated action 2026-06-05",
+  iframeAction: "Steady federation same-origin iframe action 2026-06-05",
+  crossOriginFrameLabel: "Cross origin federation frame",
   callbackAction: "Steady federation OAuth action 2026-06-05",
 };

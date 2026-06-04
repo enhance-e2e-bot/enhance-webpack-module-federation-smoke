@@ -86,3 +86,17 @@ a {
   display: flex;
   gap: 10px;
 }
+
+.iframe-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.iframe-grid iframe {
+  background: #ffffff;
+  border: 2px solid #6a7d88;
+  border-radius: 8px;
+  min-height: 190px;
+  width: 100%;
+}

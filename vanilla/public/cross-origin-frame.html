@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cross origin federation frame</title>
+    <style>
+      body {
+        color: #172329;
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        margin: 0;
+        padding: 16px;
+      }
+
+      button {
+        background: #244f63;
+        border: 0;
+        border-radius: 6px;
+        color: white;
+        font: inherit;
+        min-height: 40px;
+        padding: 0 14px;
+      }
+
+      .data-row {
+        background: #edf4f5;
+        border-radius: 6px;
+        margin: 12px 0 0;
+        padding: 10px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="mf-cross-origin-iframe-action" data-testid="mf-cross-origin-iframe-action">
+      Cross-origin federation iframe action 2026-06-05
+    </button>
+    <p class="data-row" id="mf-cross-origin-iframe-backend">loading cross-origin iframe backend</p>
+    <script>
+      // source-map-only-federation-iframe-secret-durable
+      const backendOrigin = new URLSearchParams(location.search).get("backend");
+      fetch(`${backendOrigin}/api/iframe-profile`)
+        .then((response) => response.json())
+        .then((payload) => {
+          document.querySelector("#mf-cross-origin-iframe-backend").textContent = payload.label;
+        });
+    </script>
+  </body>
+</html>

@@ -146,6 +146,14 @@ const server = Bun.serve({
       });
     }
 
+    if (url.pathname === "/api/iframe-profile") {
+      return json(request, {
+        label: "real backend federation iframe profile",
+        detail: "real backend federation iframe detail",
+        secret: secret("backend-secret-federation-iframe"),
+      });
+    }
+
     if (url.pathname === "/api/form" && request.method === "POST") {
       const body = await request.text();
       return json(request, {

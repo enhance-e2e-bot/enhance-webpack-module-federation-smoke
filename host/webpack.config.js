@@ -229,6 +229,7 @@ export default {
       "process.env.MF_HOST_PORT": JSON.stringify(hostPort),
       "process.env.MF_REMOTE_PORT": JSON.stringify(remotePort),
       "process.env.MF_VANILLA_PORT": JSON.stringify(vanillaPort),
+      "process.env.MF_VANILLA_PATH_PREFIX": JSON.stringify(vanillaPathPrefix),
       "process.env.MF_VUE_PORT": JSON.stringify(vuePort),
       "process.env.MF_SVELTE_PORT": JSON.stringify(sveltePort),
     }),

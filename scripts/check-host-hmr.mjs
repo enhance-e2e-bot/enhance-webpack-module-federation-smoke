@@ -1,13 +1,17 @@
 import {
   backendHostSecret,
+  backendIframeSecret,
   connectPreview,
   currentRemoteCopy,
+  currentSvelteCopy,
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
   hostSourceMapSecret,
+  iframeSourceMapSecret,
   nextHostCopy,
   nextRemoteCopy,
+  nextSvelteCopy,
   nextVanillaCopy,
   nextVueCopy,
   nextWidgetCopy
@@ -19,6 +23,7 @@ const remoteCopies = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopies = [currentWidgetCopy, nextWidgetCopy];
 const vanillaCopies = [currentVanillaCopy, nextVanillaCopy];
 const vueCopies = [currentVueCopy, nextVueCopy];
+const svelteCopies = [currentSvelteCopy, nextSvelteCopy];
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 20000);
 await page.waitFor(
   `${JSON.stringify(remoteCopies.map((copy) => copy.heading))}.includes(document.querySelector("#mf-remote-heading")?.innerText)`,
@@ -52,6 +57,22 @@ await page.waitFor(
   `${JSON.stringify(vueCopies.map((copy) => copy.shadowAction))}.includes(document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText)`,
   10000
 );
+await page.waitFor(
+  `${JSON.stringify(svelteCopies.map((copy) => copy.heading))}.includes(document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText)`,
+  10000
+);
+await page.waitFor(
+  `${JSON.stringify(svelteCopies.map((copy) => copy.shadowAction))}.includes(document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText)`,
+  10000
+);
+await page.waitFor(
+  `document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText === ${JSON.stringify(nextHostCopy.iframeAction)}`,
+  20000
+);
+await page.waitFor(
+  `document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText === ${JSON.stringify(nextHostCopy.iframeBackend)}`,
+  10000
+);
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`({
@@ -76,6 +97,16 @@ const runtime = await page.evaluate(`({
   vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
   vueShadowAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-action")?.innerText,
   vueShadowBackend: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-shadow-backend")?.innerText,
+  svelteHeading: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText,
+  svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
+  svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
+  svelteShadowAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText,
+  svelteShadowBackend: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText,
+  sameOriginIframeAction: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText,
+  sameOriginIframeBackend: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText,
+  sameOriginIframeHasBackendSecret: document.querySelector("#mf-same-origin-frame")?.contentDocument?.body?.innerText?.includes(${JSON.stringify(backendIframeSecret)}) === true,
+  sameOriginIframeHasSourceMapSecret: document.querySelector("#mf-same-origin-frame")?.contentDocument?.body?.innerText?.includes(${JSON.stringify(iframeSourceMapSecret)}) === true,
+  crossOriginFrameAriaLabel: document.querySelector("#mf-cross-origin-frame")?.getAttribute("aria-label"),
   hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
   hostBackendEvent: document.querySelector("#mf-host-backend-event")?.innerText,
   hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
@@ -92,10 +123,15 @@ const expectedVanillaCopy = vanillaCopies.find((copy) => copy.heading === runtim
 if (!expectedVanillaCopy) throw new Error(`Unexpected vanilla state during host HMR: ${JSON.stringify(runtime)}`);
 const expectedVueCopy = vueCopies.find((copy) => copy.heading === runtime.vueHeading);
 if (!expectedVueCopy) throw new Error(`Unexpected vue state during host HMR: ${JSON.stringify(runtime)}`);
+const expectedSvelteCopy = svelteCopies.find((copy) => copy.heading === runtime.svelteHeading);
+if (!expectedSvelteCopy) throw new Error(`Unexpected svelte state during host HMR: ${JSON.stringify(runtime)}`);
 
 if (runtime.hostAction !== nextHostCopy.action) throw new Error(`Host action did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostDuplicateTexts[1] !== nextHostCopy.duplicateSecond) throw new Error(`Host duplicate did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostGeneratedAction !== nextHostCopy.generatedAction) throw new Error(`Host generated action did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.sameOriginIframeAction !== nextHostCopy.iframeAction) throw new Error(`Same-origin iframe action did not HMR: ${JSON.stringify(runtime)}`);
+if (runtime.sameOriginIframeBackend !== nextHostCopy.iframeBackend) throw new Error(`Same-origin iframe backend changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.crossOriginFrameAriaLabel !== nextHostCopy.crossOriginFrameLabel) throw new Error(`Cross-origin iframe label changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.rootBackground !== nextHostCopy.rootBackground) throw new Error(`Host root CSS did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostPanelBorder !== nextHostCopy.hostPanelBorder) throw new Error(`Host border CSS did not HMR: ${JSON.stringify(runtime)}`);
 if (runtime.widgetDirectWorkerPolicy !== expectedWidgetCopy.directWorkerPolicy) throw new Error(`Widget direct worker policy changed during host HMR: ${JSON.stringify(runtime)}`);
@@ -112,10 +148,17 @@ if (runtime.vueAction !== expectedVueCopy.action) throw new Error(`Vue action ch
 if (runtime.vueBackendProfile !== expectedVueCopy.backend) throw new Error(`Vue backend changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.vueShadowAction !== expectedVueCopy.shadowAction) throw new Error(`Vue shadow action changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.vueShadowBackend !== expectedVueCopy.shadowBackend) throw new Error(`Vue shadow backend changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.svelteAction !== expectedSvelteCopy.action) throw new Error(`Svelte action changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.svelteBackendProfile !== expectedSvelteCopy.backend) throw new Error(`Svelte backend changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.svelteShadowAction !== expectedSvelteCopy.shadowAction) throw new Error(`Svelte shadow action changed during host HMR: ${JSON.stringify(runtime)}`);
+if (runtime.svelteShadowBackend !== expectedSvelteCopy.shadowBackend) throw new Error(`Svelte shadow backend changed during host HMR: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendProfile !== "real backend federation host profile") throw new Error(`Host backend HTTP not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendEvent !== "real backend federation event stream") throw new Error(`Host backend EventSource not live: ${JSON.stringify(runtime)}`);
 if (runtime.hostBackendSocket !== "real backend federation websocket") throw new Error(`Host backend socket not live: ${JSON.stringify(runtime)}`);
 if (runtime.bodyHasBackendSecret || runtime.bodyHasSourceMapSecret) throw new Error(`Host sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
+if (runtime.sameOriginIframeHasBackendSecret || runtime.sameOriginIframeHasSourceMapSecret) {
+  throw new Error(`Same-origin iframe sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
+}
 
 page.close();
 console.log(JSON.stringify({ runtime }, null, 2));

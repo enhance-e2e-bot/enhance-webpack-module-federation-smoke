@@ -1,5 +1,6 @@
 import {
   backendHostSecret,
+  backendIframeSecret,
   backendRemoteSecret,
   backendSvelteSecret,
   backendSvelteShadowSecret,
@@ -20,6 +21,7 @@ import {
   currentWidgetCopy,
   hostPort,
   hostSourceMapSecret,
+  iframeSourceMapSecret,
   remoteSourceMapSecret,
   remoteLoopbackUrl,
   remoteUrl,
@@ -63,6 +65,9 @@ await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot
 await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText === ${JSON.stringify(currentSvelteCopy.backend)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText === ${JSON.stringify(currentSvelteCopy.shadowAction)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText === ${JSON.stringify(currentSvelteCopy.shadowBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText === ${JSON.stringify(currentHostCopy.iframeAction)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText === ${JSON.stringify(currentHostCopy.iframeBackend)}`, 20000);
+await page.waitFor(`document.querySelector("#mf-cross-origin-frame")?.getAttribute("aria-label") === ${JSON.stringify(currentHostCopy.crossOriginFrameLabel)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-widget-heading")?.innerText === ${JSON.stringify(currentWidgetCopy.heading)}`, 10000);
@@ -107,6 +112,13 @@ const runtime = await page.evaluate(`(() => {
     svelteShadowAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-action")?.innerText,
     svelteShadowBackend: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-shadow-backend")?.innerText,
     svelteShadowHasBackendSecret: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.textContent?.includes(${JSON.stringify(backendSvelteShadowSecret)}) === true,
+    sameOriginIframeAction: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText,
+    sameOriginIframeBackend: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText,
+    sameOriginIframeHasBackendSecret: document.querySelector("#mf-same-origin-frame")?.contentDocument?.body?.innerText?.includes(${JSON.stringify(backendIframeSecret)}) === true,
+    sameOriginIframeHasSourceMapSecret: document.querySelector("#mf-same-origin-frame")?.contentDocument?.body?.innerText?.includes(${JSON.stringify(iframeSourceMapSecret)}) === true,
+    crossOriginFrameTitle: document.querySelector("#mf-cross-origin-frame")?.title,
+    crossOriginFrameAriaLabel: document.querySelector("#mf-cross-origin-frame")?.getAttribute("aria-label"),
+    crossOriginFrameSrc: document.querySelector("#mf-cross-origin-frame")?.src || "",
     widgetAssetSrc: document.querySelector("#mf-widget-asset")?.src || "",
     widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
     widgetAssetNaturalWidth: document.querySelector("#mf-widget-asset")?.naturalWidth || 0,
@@ -137,12 +149,14 @@ const runtime = await page.evaluate(`(() => {
     bodyHasBackendVueShadowSecret: document.body.innerText.includes(${JSON.stringify(backendVueShadowSecret)}),
     bodyHasBackendSvelteSecret: document.body.innerText.includes(${JSON.stringify(backendSvelteSecret)}),
     bodyHasBackendSvelteShadowSecret: document.body.innerText.includes(${JSON.stringify(backendSvelteShadowSecret)}),
+    bodyHasBackendIframeSecret: document.body.innerText.includes(${JSON.stringify(backendIframeSecret)}),
     bodyHasHostSourceMapSecret: document.body.innerText.includes(${JSON.stringify(hostSourceMapSecret)}),
     bodyHasRemoteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(remoteSourceMapSecret)}),
     bodyHasWidgetSourceMapSecret: document.body.innerText.includes(${JSON.stringify(widgetSourceMapSecret)}),
     bodyHasVanillaSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vanillaSourceMapSecret)}),
     bodyHasVueSourceMapSecret: document.body.innerText.includes(${JSON.stringify(vueSourceMapSecret)}),
-    bodyHasSvelteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(svelteSourceMapSecret)})
+    bodyHasSvelteSourceMapSecret: document.body.innerText.includes(${JSON.stringify(svelteSourceMapSecret)}),
+    bodyHasIframeSourceMapSecret: document.body.innerText.includes(${JSON.stringify(iframeSourceMapSecret)})
   };
 })()`);
 
@@ -193,16 +207,20 @@ if (
   runtime.bodyHasBackendVueShadowSecret ||
   runtime.bodyHasBackendSvelteSecret ||
   runtime.bodyHasBackendSvelteShadowSecret ||
+  runtime.bodyHasBackendIframeSecret ||
   runtime.widgetShadowHasBackendSecret ||
   runtime.vanillaShadowHasBackendSecret ||
   runtime.vueShadowHasBackendSecret ||
   runtime.svelteShadowHasBackendSecret ||
+  runtime.sameOriginIframeHasBackendSecret ||
+  runtime.sameOriginIframeHasSourceMapSecret ||
   runtime.bodyHasHostSourceMapSecret ||
   runtime.bodyHasRemoteSourceMapSecret ||
   runtime.bodyHasWidgetSourceMapSecret ||
   runtime.bodyHasVanillaSourceMapSecret ||
   runtime.bodyHasVueSourceMapSecret ||
-  runtime.bodyHasSvelteSourceMapSecret
+  runtime.bodyHasSvelteSourceMapSecret ||
+  runtime.bodyHasIframeSourceMapSecret
 ) {
   throw new Error(`Secret sentinel leaked into body text: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -259,6 +277,16 @@ if (
   runtime.svelteShadowBackend !== currentSvelteCopy.shadowBackend
 ) {
   throw new Error(`Svelte output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (runtime.sameOriginIframeAction !== currentHostCopy.iframeAction || runtime.sameOriginIframeBackend !== currentHostCopy.iframeBackend) {
+  throw new Error(`Same-origin iframe output mismatch: ${JSON.stringify(runtime, null, 2)}`);
+}
+if (
+  runtime.crossOriginFrameTitle !== currentHostCopy.crossOriginFrameLabel ||
+  runtime.crossOriginFrameAriaLabel !== currentHostCopy.crossOriginFrameLabel ||
+  !runtime.crossOriginFrameSrc.startsWith(`${vanillaLoopbackUrl}/cross-origin-frame.html`)
+) {
+  throw new Error(`Cross-origin iframe boundary mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!runtime.widgetAssetComplete || runtime.widgetAssetNaturalWidth <= 0) {
   throw new Error(`Widget asset did not render: ${JSON.stringify(runtime, null, 2)}`);
@@ -404,6 +432,12 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/svelte-shadow`)) {
   throw new Error(`Did not observe direct backend svelte shadow HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/iframe-profile`)) {
+  throw new Error(`Did not observe direct backend iframe HTTP: ${JSON.stringify(network, null, 2)}`);
+}
+if (!network.some((event) => event.method === "Network.responseReceived" && event.url.startsWith(`${vanillaLoopbackUrl}/cross-origin-frame.html`))) {
+  throw new Error(`Did not observe cross-origin iframe document: ${JSON.stringify(network, null, 2)}`);
 }
 
 page.close();

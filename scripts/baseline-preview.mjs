@@ -17,6 +17,8 @@ import {
   remoteSourceMapSecret,
   remoteLoopbackUrl,
   remoteUrl,
+  vanillaBaseUrl,
+  vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
   vanillaSourceMapSecret,
   vanillaUrl,
@@ -205,9 +207,19 @@ const widgetEntryUrls = [`${widgetUrl}/remoteEntry.js`, `${widgetLoopbackUrl}/re
 if (!network.some((event) => event.method === "Network.responseReceived" && widgetEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe widget remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
 }
-const vanillaEntryUrls = [`${vanillaUrl}/remoteEntry.js`, `${vanillaLoopbackUrl}/remoteEntry.js`];
+const vanillaEntryUrls = [`${vanillaBaseUrl}/remoteEntry.js`, `${vanillaLoopbackBaseUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && vanillaEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe vanilla remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      (event.url.startsWith(`${vanillaBaseUrl}/`) || event.url.startsWith(`${vanillaLoopbackBaseUrl}/`)) &&
+      event.url.includes("VanillaIsland")
+  )
+) {
+  throw new Error(`Did not observe vanilla federated chunk from prefixed vanilla path: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(

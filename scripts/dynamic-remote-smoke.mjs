@@ -14,6 +14,7 @@ import {
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
+  vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
   widgetLoopbackUrl
 } from "./cdp-utils.mjs";
@@ -25,7 +26,7 @@ await page.evaluate(`(() => {
   const url = new URL(location.href);
   url.searchParams.set("remote", ${JSON.stringify(remoteLoopbackUrl)});
   url.searchParams.set("widget", ${JSON.stringify(widgetLoopbackUrl)});
-  url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackUrl)});
+  url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackBaseUrl)});
   location.href = url.toString();
 })()`);
 
@@ -124,7 +125,7 @@ if (runtime.remoteScriptSrc !== `${remoteLoopbackUrl}/remoteEntry.js`) {
 if (runtime.widgetScriptSrc !== `${widgetLoopbackUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic widget script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.vanillaScriptSrc !== `${vanillaLoopbackUrl}/remoteEntry.js`) {
+if (runtime.vanillaScriptSrc !== `${vanillaLoopbackBaseUrl}/remoteEntry.js`) {
   throw new Error(`Dynamic vanilla script URL mismatch: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (
@@ -156,7 +157,7 @@ if (!runtime.remoteLoads.some((load) => load.status === "loaded" && load.url ===
 if (!runtime.widgetLoads.some((load) => load.status === "loaded" && load.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic widget load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
   throw new Error(`Dynamic vanilla load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${remoteLoopbackUrl}/remoteEntry.js`)) {
@@ -165,8 +166,19 @@ if (!network.some((event) => event.method === "Network.responseReceived" && even
 if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${widgetLoopbackUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback widget remoteEntry response: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
   throw new Error(`Did not observe loopback vanilla remoteEntry response: ${JSON.stringify(network, null, 2)}`);
+}
+if (
+  !network.some(
+    (event) =>
+      event.method === "Network.responseReceived" &&
+      event.status === 200 &&
+      event.url.startsWith(`${vanillaLoopbackBaseUrl}/`) &&
+      event.url.includes("VanillaIsland")
+  )
+) {
+  throw new Error(`Did not observe loopback vanilla federated chunk from prefixed path: ${JSON.stringify(network, null, 2)}`);
 }
 if (
   !network.some(

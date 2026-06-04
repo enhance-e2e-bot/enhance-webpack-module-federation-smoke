@@ -5,6 +5,8 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
+const vanillaPublicPath = `${vanillaPathPrefix.replace(/\/$/, "")}/`;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
@@ -21,6 +23,9 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    devMiddleware: {
+      publicPath: vanillaPublicPath,
+    },
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

@@ -8,6 +8,7 @@ const backendPort = process.env.BACKEND_PORT ?? "8541";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
 const vanillaPort = process.env.VANILLA_PORT ?? "4580";
+const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const { ModuleFederationPlugin } = webpack.container;
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
@@ -52,7 +53,7 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
 })`;
 const dynamicVanilla = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
-  const vanillaBase = (window.__MF_VANILLA_URL__ || params.get("vanilla") || "http://localhost:${vanillaPort}").replace(/\\/$/, "");
+  const vanillaBase = (window.__MF_VANILLA_URL__ || params.get("vanilla") || "http://localhost:${vanillaPort}${vanillaPathPrefix}").replace(/\\/$/, "");
   const remoteEntryUrl = vanillaBase + "/remoteEntry.js";
   window.__mfVanillaLoads = window.__mfVanillaLoads || [];
   window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });

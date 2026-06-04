@@ -17,7 +17,7 @@ import {
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   targetRect,
-  vanillaLoopbackUrl,
+  vanillaLoopbackBaseUrl,
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -31,7 +31,7 @@ const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
 if (mode === "down") {
   await page.evaluate(`(() => {
     const url = new URL(location.href);
-    url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackUrl)});
+    url.searchParams.set("vanilla", ${JSON.stringify(vanillaLoopbackBaseUrl)});
     history.replaceState(null, "", url.toString());
   })()`);
   await page.send("Page.reload", { ignoreCache: true });
@@ -79,7 +79,7 @@ if (mode === "down") {
   ) {
     throw new Error(`Host/remote/widget did not survive vanilla outage: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (!runtime.vanillaLoads.some((load) => load.status === "error" && load.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+  if (!runtime.vanillaLoads.some((load) => load.status === "error" && load.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
     throw new Error(`Vanilla outage did not record failed dynamic remote load: ${JSON.stringify(runtime, null, 2)}`);
   }
 
@@ -138,7 +138,7 @@ if (mode === "down") {
   ) {
     throw new Error(`Recovered vanilla state mismatch: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackUrl}/remoteEntry.js`)) {
+  if (!runtime.vanillaLoads.some((load) => load.status === "loaded" && load.url === `${vanillaLoopbackBaseUrl}/remoteEntry.js`)) {
     throw new Error(`Recovered vanilla load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
   }
 

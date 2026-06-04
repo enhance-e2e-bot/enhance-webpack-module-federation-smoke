@@ -70,6 +70,7 @@ export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 export const runtimeConfigSecret = "runtime-config-secret-federation-durable";
+export const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable";
 export const hostAppSocketMessage = "real host same-origin /ws app socket";
 export const hostAppSocketOrigin = hostUrl;
 export const hostAppSocketStatus = "received host same-origin app websocket";
@@ -521,6 +522,7 @@ export async function storeSummary(page) {
       backendIframeSecret,
       backendFormSecret,
       runtimeConfigSecret,
+      asyncRuntimeConfigSecret,
       hostSourceMapSecret,
       remoteSourceMapSecret,
       widgetSourceMapSecret,

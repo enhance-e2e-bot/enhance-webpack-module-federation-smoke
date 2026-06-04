@@ -26,6 +26,7 @@ const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST ?? "127.0.0.1";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
+const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
 const { ModuleFederationPlugin } = webpack.container;
 
 function formatUrlHost(host) {
@@ -81,6 +82,7 @@ const contentSecurityPolicy = [
   "object-src 'none'",
 ].join("; ");
 const runtimeConfigSecret = "runtime-config-secret-federation-durable";
+const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable";
 const runtimeConfig = {
   remotes: {
     remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js` },
@@ -94,7 +96,17 @@ const runtimeConfig = {
   secretSentinel: runtimeConfigSecret,
   source: "host-runtime-config-script",
 };
-const runtimeConfigScript = `window.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
+const asyncRuntimeConfig = {
+  ...runtimeConfig,
+  asyncSecretSentinel: asyncRuntimeConfigSecret,
+  source: "host-runtime-config-json",
+};
+const runtimeConfigEndpoint = "/mf-runtime-config.json";
+const runtimeConfigScript =
+  runtimeConfigDelivery === "async-json"
+    ? `window.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-config-endpoint", pending: true };\nwindow.__MF_RUNTIME_CONFIG_ENDPOINT__ = ${JSON.stringify(runtimeConfigEndpoint)};\n`
+    : `window.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
+const runtimeConfigJson = JSON.stringify(asyncRuntimeConfig, null, 2);
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
     const raw = (value || defaultBase).trim().replace(/\\/$/, "");
     const url = new URL(raw, window.location.href);
@@ -102,8 +114,24 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
     return url.toString();
   }
-  function readRuntimeRemoteEntry(scope) {
-    const remote = window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes && window.__MF_RUNTIME_CONFIG__.remotes[scope];
+  async function readRuntimeConfig() {
+    if (window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes) return window.__MF_RUNTIME_CONFIG__;
+    if (!window.__MF_RUNTIME_CONFIG_ENDPOINT__) return window.__MF_RUNTIME_CONFIG__ || null;
+    if (!window.__MF_RUNTIME_CONFIG_PROMISE__) {
+      window.__MF_RUNTIME_CONFIG_PROMISE__ = fetch(window.__MF_RUNTIME_CONFIG_ENDPOINT__, { credentials: "same-origin" }).then((response) => {
+        if (!response.ok) throw new Error("runtime config request failed " + response.status);
+        return response.json();
+      }).then((config) => {
+        window.__MF_RUNTIME_CONFIG__ = config;
+        window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ = Date.now();
+        return config;
+      });
+    }
+    return await window.__MF_RUNTIME_CONFIG_PROMISE__;
+  }
+  async function readRuntimeRemoteEntry(scope) {
+    const config = await readRuntimeConfig();
+    const remote = config && config.remotes && config.remotes[scope];
     if (typeof remote === "string") return remote;
     if (remote && typeof remote.entry === "string") return remote.entry;
     return "";
@@ -111,7 +139,8 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote") || readRuntimeRemoteEntry("remoteFederation"), "http://localhost:${remotePort}");
+  Promise.resolve().then(async () => {
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote") || await readRuntimeRemoteEntry("remoteFederation"), "http://localhost:${remotePort}");
   window.__mfRemoteLoads = window.__mfRemoteLoads || [];
   window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='remoteFederation'][src='" + remoteEntryUrl + "']");
@@ -148,11 +177,13 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
     reject(new Error("remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
+  }).catch(reject);
 })`;
 const dynamicVanilla = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla") || readRuntimeRemoteEntry("vanillaFederation"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
+  Promise.resolve().then(async () => {
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla") || await readRuntimeRemoteEntry("vanillaFederation"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
   window.__mfVanillaLoads = window.__mfVanillaLoads || [];
   window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vanillaFederation'][src='" + remoteEntryUrl + "']");
@@ -188,11 +219,13 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
     reject(new Error("vanilla remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
+  }).catch(reject);
 })`;
 const dynamicVue = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue") || readRuntimeRemoteEntry("vueFederation"), "http://localhost:${vuePort}");
+  Promise.resolve().then(async () => {
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue") || await readRuntimeRemoteEntry("vueFederation"), "http://localhost:${vuePort}");
   window.__mfVueLoads = window.__mfVueLoads || [];
   window.__mfVueLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vueFederation'][src='" + remoteEntryUrl + "']");
@@ -228,11 +261,13 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
     reject(new Error("vue remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
+  }).catch(reject);
 })`;
 const dynamicSvelte = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte") || readRuntimeRemoteEntry("svelteFederation"), "http://localhost:${sveltePort}");
+  Promise.resolve().then(async () => {
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte") || await readRuntimeRemoteEntry("svelteFederation"), "http://localhost:${sveltePort}");
   window.__mfSvelteLoads = window.__mfSvelteLoads || [];
   window.__mfSvelteLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='svelteFederation'][src='" + remoteEntryUrl + "']");
@@ -268,6 +303,7 @@ const dynamicSvelte = `promise new Promise((resolve, reject) => {
     reject(new Error("svelte remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
+  }).catch(reject);
 })`;
 
 function websocketFrame(payload) {
@@ -330,6 +366,11 @@ function installRuntimeConfigScript(devServer) {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Content-Type", "application/javascript");
     response.end(runtimeConfigScript);
+  });
+  devServer.app.get(runtimeConfigEndpoint, (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Content-Type", "application/json");
+    response.end(runtimeConfigJson);
   });
 }
 

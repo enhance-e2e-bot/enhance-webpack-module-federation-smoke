@@ -1,4 +1,5 @@
 import {
+  asyncRuntimeConfigSecret,
   backendUrl,
   clearComposer,
   clickAt,
@@ -62,6 +63,9 @@ import {
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
+const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
+const expectedRuntimeConfigSource =
+  runtimeConfigDelivery === "async-json" ? "host-runtime-config-json" : "host-runtime-config-script";
 const expectedEntryUrls = {
   remoteFederation: `${remoteRuntimeUrl}/remoteEntry.js`,
   svelteFederation: `${svelteRuntimeUrl}/remoteEntry.js`,
@@ -69,6 +73,7 @@ const expectedEntryUrls = {
   vueFederation: `${vueRuntimeUrl}/remoteEntry.js`,
   widgetFederation: `${widgetRuntimeUrl}/remoteEntry.js`,
 };
+const expectedRuntimeConfigJsonUrl = `${hostUrl}/mf-runtime-config.json`;
 const hostCopyOptions = [currentHostCopy, nextHostCopy];
 const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
@@ -124,6 +129,7 @@ async function readRuntime(page) {
     const scriptCount = (scope) => document.querySelectorAll("script[data-dynamic-federation-remote='" + scope + "']").length;
     return {
       bodyHasBackendSecret: document.body.innerText.includes("backend-secret-federation"),
+      bodyHasAsyncRuntimeConfigSecret: document.body.innerText.includes(${JSON.stringify(asyncRuntimeConfigSecret)}),
       bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not reachable"),
       bodyHasRuntimeConfigSecret: document.body.innerText.includes(${JSON.stringify(runtimeConfigSecret)}),
       cspViolations: window.__mfCspViolations || [],
@@ -144,6 +150,8 @@ async function readRuntime(page) {
       remoteScriptCount: scriptCount("remoteFederation"),
       remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
       runtimeConfig: config,
+      runtimeConfigEndpoint: window.__MF_RUNTIME_CONFIG_ENDPOINT__ || "",
+      runtimeConfigResolvedAt: window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ || null,
       svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
       svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
       svelteHeading: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText,
@@ -184,7 +192,7 @@ function assertRuntime(runtime, network, label) {
   if (!runtime.overlayPresent || runtime.bodyHasDevServerStatus) {
     throw new Error(`Overlay/status mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (runtime.bodyHasBackendSecret || runtime.bodyHasRuntimeConfigSecret) {
+  if (runtime.bodyHasBackendSecret || runtime.bodyHasRuntimeConfigSecret || runtime.bodyHasAsyncRuntimeConfigSecret) {
     throw new Error(`Sentinel leaked into page text during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (runtime.cspViolations.length > 0) {
@@ -193,11 +201,22 @@ function assertRuntime(runtime, network, label) {
   if (runtime.queryRemoteParams.length > 0) {
     throw new Error(`Runtime config smoke used remote URL query params during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (runtime.runtimeConfig?.source !== "host-runtime-config-script") {
+  if (runtime.runtimeConfig?.source !== expectedRuntimeConfigSource) {
     throw new Error(`Runtime config object was not loaded during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (runtime.runtimeConfig?.secretSentinel !== runtimeConfigSecret) {
     throw new Error(`Runtime config sentinel mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (runtimeConfigDelivery === "async-json") {
+    if (runtime.runtimeConfig?.asyncSecretSentinel !== asyncRuntimeConfigSecret) {
+      throw new Error(`Async runtime config sentinel mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
+    if (runtime.runtimeConfigEndpoint !== "/mf-runtime-config.json") {
+      throw new Error(`Async runtime config endpoint mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
+    if (!Number.isFinite(runtime.runtimeConfigResolvedAt)) {
+      throw new Error(`Async runtime config did not record resolution time during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
   }
   for (const [scope, url] of Object.entries(expectedEntryUrls)) {
     const remote = runtime.runtimeConfig?.remotes?.[scope];
@@ -219,12 +238,26 @@ function assertRuntime(runtime, network, label) {
     if (!loads.some((load) => load.status === "loaded" && load.url === expectedUrl)) {
       throw new Error(`Runtime config ${name} load missing during ${label}: ${JSON.stringify(runtime, null, 2)}`);
     }
+    if (
+      runtimeConfigDelivery === "async-json" &&
+      loads.some((load) => load.url === expectedUrl && load.at < runtime.runtimeConfigResolvedAt)
+    ) {
+      throw new Error(`Runtime config ${name} loaded before async JSON resolved during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
     if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === expectedUrl)) {
       throw new Error(`Runtime config ${name} remoteEntry response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
     }
   }
   if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === `${hostUrl}/mf-runtime-config.js`)) {
     throw new Error(`Runtime config script response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (
+    runtimeConfigDelivery === "async-json" &&
+    !network.some(
+      (event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === expectedRuntimeConfigJsonUrl
+    )
+  ) {
+    throw new Error(`Runtime config JSON response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
   }
   const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
   if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith(bridgedHostHmrPath))) {
@@ -261,7 +294,7 @@ await page.evaluate(`(() => {
   location.href = url.toString();
 })()`);
 
-await page.waitFor(`window.__MF_RUNTIME_CONFIG__?.source === "host-runtime-config-script"`, 10000);
+await page.waitFor(`window.__MF_RUNTIME_CONFIG__?.source === ${JSON.stringify(expectedRuntimeConfigSource)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-host-backend-socket")?.innerText === "real backend federation websocket"`, 20000);
 await page.waitFor(
   `document.querySelector("#mf-host-app-socket-message")?.innerText === ${JSON.stringify(hostAppSocketMessage)}`,
@@ -298,7 +331,7 @@ if (
 }
 
 await startFreshOverlaySession(page, { name: "runtime-config" });
-await page.waitFor(`window.__MF_RUNTIME_CONFIG__?.source === "host-runtime-config-script"`, 10000);
+await page.waitFor(`window.__MF_RUNTIME_CONFIG__?.source === ${JSON.stringify(expectedRuntimeConfigSource)}`, 10000);
 await page.waitFor(`document.querySelector("#mf-remote-action")?.innerText === ${JSON.stringify(remoteCopy.action)}`, 20000);
 await page.waitFor(`document.querySelector("#mf-widget-action")?.innerText === ${JSON.stringify(widgetCopy.action)}`, 20000);
 await clearComposer(page);
@@ -339,7 +372,7 @@ const callbackStore = await storeSummary(page);
 if (!callbackStore.includesPlain || !callbackStore.includesPlainHash) {
   throw new Error(`OAuth ordinary params were not preserved: ${JSON.stringify(callbackStore, null, 2)}`);
 }
-if (callbackStore.allXml.includes(runtimeConfigSecret)) {
+if (callbackStore.allXml.includes(runtimeConfigSecret) || callbackStore.allXml.includes(asyncRuntimeConfigSecret)) {
   throw new Error(`Runtime config sentinel leaked into callback selected XML: ${JSON.stringify(callbackStore, null, 2)}`);
 }
 
@@ -379,7 +412,7 @@ const remountedSvelteSelection = await selectShadowAndAssertFresh(page, {
   selector: "#mf-svelte-action",
 });
 const finalStore = await storeSummary(page);
-if (finalStore.allXml.includes(runtimeConfigSecret)) {
+if (finalStore.allXml.includes(runtimeConfigSecret) || finalStore.allXml.includes(asyncRuntimeConfigSecret)) {
   throw new Error(`Runtime config sentinel leaked into remounted selected XML: ${JSON.stringify(finalStore, null, 2)}`);
 }
 if (finalStore.leakedSecrets.length > 0) {
@@ -394,6 +427,7 @@ console.log(
       callbackHashSelection,
       callbackQuerySelection,
       expectedEntryUrls,
+      expectedRuntimeConfigSource,
       firstRuntime,
       initialRemoteSelection,
       initialWidgetSelection,

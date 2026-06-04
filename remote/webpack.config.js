@@ -23,8 +23,24 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
     return url.toString();
   }
-  function readRuntimeRemoteEntry(scope) {
-    const remote = window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes && window.__MF_RUNTIME_CONFIG__.remotes[scope];
+  async function readRuntimeConfig() {
+    if (window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes) return window.__MF_RUNTIME_CONFIG__;
+    if (!window.__MF_RUNTIME_CONFIG_ENDPOINT__) return window.__MF_RUNTIME_CONFIG__ || null;
+    if (!window.__MF_RUNTIME_CONFIG_PROMISE__) {
+      window.__MF_RUNTIME_CONFIG_PROMISE__ = fetch(window.__MF_RUNTIME_CONFIG_ENDPOINT__, { credentials: "same-origin" }).then((response) => {
+        if (!response.ok) throw new Error("runtime config request failed " + response.status);
+        return response.json();
+      }).then((config) => {
+        window.__MF_RUNTIME_CONFIG__ = config;
+        window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ = Date.now();
+        return config;
+      });
+    }
+    return await window.__MF_RUNTIME_CONFIG_PROMISE__;
+  }
+  async function readRuntimeRemoteEntry(scope) {
+    const config = await readRuntimeConfig();
+    const remote = config && config.remotes && config.remotes[scope];
     if (typeof remote === "string") return remote;
     if (remote && typeof remote.entry === "string") return remote.entry;
     return "";
@@ -32,7 +48,8 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
 const dynamicWidget = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
   ${dynamicRemoteEntryResolver}
-  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget") || readRuntimeRemoteEntry("widgetFederation"), "http://localhost:${widgetPort}");
+  Promise.resolve().then(async () => {
+  const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget") || await readRuntimeRemoteEntry("widgetFederation"), "http://localhost:${widgetPort}");
   window.__mfWidgetLoads = window.__mfWidgetLoads || [];
   window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='widgetFederation'][src='" + remoteEntryUrl + "']");
@@ -68,6 +85,7 @@ const dynamicWidget = `promise new Promise((resolve, reject) => {
     reject(new Error("widget remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
+  }).catch(reject);
 })`;
 
 export default {

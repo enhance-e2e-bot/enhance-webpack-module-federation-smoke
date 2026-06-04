@@ -2,6 +2,11 @@ export const projectPath =
   "/Users/haziqnordin/Development/enhance-adversarial-smoke-fixtures/enhance-webpack-module-federation-smoke";
 export const hostHmrHost = process.env.HOST_HMR_HOST;
 export const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
+export const remoteHmrHost = process.env.REMOTE_HMR_HOST;
+export const widgetHmrHost = process.env.WIDGET_HMR_HOST;
+export const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
+export const vueHmrHost = process.env.VUE_HMR_HOST;
+export const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 export const hostPort = Number(process.env.HOST_PORT ?? "4577");
 export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
@@ -47,6 +52,14 @@ export const backendFormSecret = `backend-secret-federation-form-${backendPort}`
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
+
+export function hmrSocketUrls({ url, loopbackUrl, configuredHost, port, path = "/ws" }) {
+  return [
+    `${url.replace("http://", "ws://")}${path}`,
+    `${loopbackUrl.replace("http://", "ws://")}${path}`,
+    ...(configuredHost ? [`ws://${configuredHost}:${port}${path}`] : []),
+  ];
+}
 
 export const currentHostCopy = {
   heading: "steady federation host heading 2026-06-05",

@@ -5,6 +5,7 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
@@ -21,6 +22,11 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    client: {
+      webSocketURL: {
+        ...(svelteHmrHost ? { hostname: svelteHmrHost } : {}),
+      },
+    },
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

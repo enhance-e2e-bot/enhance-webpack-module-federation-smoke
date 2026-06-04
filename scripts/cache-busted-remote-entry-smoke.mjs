@@ -10,21 +10,37 @@ import {
   currentWidgetCopy,
   ensureInspectorOff,
   ensureInspectorOn,
+  hmrSocketUrls,
   hostHmrHost,
   hostHmrPath,
   hostPort,
   hostUrl,
   minimizeOverlayChat,
+  remoteHmrHost,
   remoteLoopbackUrl,
+  remotePort,
+  remoteUrl,
   selectAndAssertFresh,
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
+  svelteHmrHost,
   svelteLoopbackUrl,
+  sveltePort,
+  svelteUrl,
+  vanillaHmrHost,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
+  vanillaPort,
+  vanillaUrl,
+  vueHmrHost,
   vueLoopbackUrl,
+  vuePort,
+  vueUrl,
+  widgetHmrHost,
   widgetLoopbackUrl,
+  widgetPort,
+  widgetUrl,
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -227,16 +243,16 @@ if (runtime.hostBackendSocket !== "real backend federation websocket") throw new
 if (runtime.remoteBackendSocket !== "real backend federation websocket") throw new Error(`Remote socket mismatch: ${JSON.stringify(runtime, null, 2)}`);
 if (runtime.widgetBackendSocket !== "real backend federation websocket") throw new Error(`Widget socket mismatch: ${JSON.stringify(runtime, null, 2)}`);
 
-const hmrSockets = [
-  `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`,
-  `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`,
-  `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`,
-  `${vueLoopbackUrl.replace("http://", "ws://")}/ws`,
-  `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`,
+const hmrSocketGroups = [
+  hmrSocketUrls({ url: remoteUrl, loopbackUrl: remoteLoopbackUrl, configuredHost: remoteHmrHost, port: remotePort }),
+  hmrSocketUrls({ url: widgetUrl, loopbackUrl: widgetLoopbackUrl, configuredHost: widgetHmrHost, port: widgetPort }),
+  hmrSocketUrls({ url: vanillaUrl, loopbackUrl: vanillaLoopbackUrl, configuredHost: vanillaHmrHost, port: vanillaPort }),
+  hmrSocketUrls({ url: vueUrl, loopbackUrl: vueLoopbackUrl, configuredHost: vueHmrHost, port: vuePort }),
+  hmrSocketUrls({ url: svelteUrl, loopbackUrl: svelteLoopbackUrl, configuredHost: svelteHmrHost, port: sveltePort }),
 ];
-for (const socket of hmrSockets) {
-  if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === socket)) {
-    throw new Error(`Did not observe direct cache-busted HMR socket ${socket}: ${JSON.stringify(network, null, 2)}`);
+for (const sockets of hmrSocketGroups) {
+  if (!network.some((event) => event.method === "Network.webSocketCreated" && sockets.includes(event.url))) {
+    throw new Error(`Did not observe direct cache-busted HMR socket from ${JSON.stringify(sockets)}: ${JSON.stringify(network, null, 2)}`);
   }
 }
 const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
@@ -254,6 +270,9 @@ const directHostHmrUrls = [
 ];
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
+}
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
 }
 for (const backendPath of [
   "/api/host-profile",

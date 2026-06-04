@@ -19,27 +19,38 @@ import {
   currentVanillaCopy,
   currentVueCopy,
   currentWidgetCopy,
+  hmrSocketUrls,
   hostHmrHost,
   hostHmrPath,
   hostUrl,
   hostPort,
   hostSourceMapSecret,
   iframeSourceMapSecret,
+  remoteHmrHost,
   remoteSourceMapSecret,
   remoteLoopbackUrl,
   remoteUrl,
+  remotePort,
+  svelteHmrHost,
   svelteLoopbackUrl,
+  sveltePort,
   svelteSourceMapSecret,
   svelteUrl,
+  vanillaHmrHost,
   vanillaBaseUrl,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
+  vanillaPort,
   vanillaSourceMapSecret,
   vanillaUrl,
+  vueHmrHost,
   vueLoopbackUrl,
+  vuePort,
   vueSourceMapSecret,
   vueUrl,
+  widgetHmrHost,
   widgetLoopbackUrl,
+  widgetPort,
   widgetSourceMapSecret,
   widgetUrl
 } from "./cdp-utils.mjs";
@@ -342,6 +353,9 @@ const directHostHmrUrls = [
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
 }
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
+}
 const remoteEntryUrls = [`${remoteUrl}/remoteEntry.js`, `${remoteLoopbackUrl}/remoteEntry.js`];
 if (!network.some((event) => event.method === "Network.responseReceived" && remoteEntryUrls.includes(event.url))) {
   throw new Error(`Did not observe remoteEntry.js load: ${JSON.stringify(network, null, 2)}`);
@@ -422,23 +436,23 @@ if (
 ) {
   throw new Error(`Did not observe widget asset from widget origin: ${JSON.stringify(network, null, 2)}`);
 }
-const remoteHmrUrls = [`${remoteUrl.replace("http://", "ws://")}/ws`, `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`];
+const remoteHmrUrls = hmrSocketUrls({ url: remoteUrl, loopbackUrl: remoteLoopbackUrl, configuredHost: remoteHmrHost, port: remotePort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && remoteHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct remote HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-const widgetHmrUrls = [`${widgetUrl.replace("http://", "ws://")}/ws`, `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`];
+const widgetHmrUrls = hmrSocketUrls({ url: widgetUrl, loopbackUrl: widgetLoopbackUrl, configuredHost: widgetHmrHost, port: widgetPort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && widgetHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct widget HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-const vanillaHmrUrls = [`${vanillaUrl.replace("http://", "ws://")}/ws`, `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`];
+const vanillaHmrUrls = hmrSocketUrls({ url: vanillaUrl, loopbackUrl: vanillaLoopbackUrl, configuredHost: vanillaHmrHost, port: vanillaPort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && vanillaHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct vanilla HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-const vueHmrUrls = [`${vueUrl.replace("http://", "ws://")}/ws`, `${vueLoopbackUrl.replace("http://", "ws://")}/ws`];
+const vueHmrUrls = hmrSocketUrls({ url: vueUrl, loopbackUrl: vueLoopbackUrl, configuredHost: vueHmrHost, port: vuePort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && vueHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct vue HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }
-const svelteHmrUrls = [`${svelteUrl.replace("http://", "ws://")}/ws`, `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`];
+const svelteHmrUrls = hmrSocketUrls({ url: svelteUrl, loopbackUrl: svelteLoopbackUrl, configuredHost: svelteHmrHost, port: sveltePort });
 if (!network.some((event) => event.method === "Network.webSocketCreated" && svelteHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct svelte HMR WebSocket: ${JSON.stringify(network, null, 2)}`);
 }

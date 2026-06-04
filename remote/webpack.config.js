@@ -5,6 +5,7 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const remoteHmrHost = process.env.REMOTE_HMR_HOST;
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
 const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value, defaultBase) {
@@ -68,6 +69,11 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    client: {
+      webSocketURL: {
+        ...(remoteHmrHost ? { hostname: remoteHmrHost } : {}),
+      },
+    },
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

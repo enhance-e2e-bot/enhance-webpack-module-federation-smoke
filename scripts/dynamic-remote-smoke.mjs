@@ -10,21 +10,37 @@ import {
   currentWidgetCopy,
   ensureInspectorOn,
   ensureInspectorOff,
+  hmrSocketUrls,
   hostHmrHost,
   hostHmrPath,
   hostPort,
   hostUrl,
   minimizeOverlayChat,
+  remoteHmrHost,
   remoteLoopbackUrl,
+  remotePort,
+  remoteUrl,
   selectAndAssertFresh,
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   storeSummary,
+  svelteHmrHost,
   svelteLoopbackUrl,
+  sveltePort,
+  svelteUrl,
+  vanillaHmrHost,
   vanillaLoopbackBaseUrl,
   vanillaLoopbackUrl,
+  vanillaPort,
+  vanillaUrl,
+  vueHmrHost,
   vueLoopbackUrl,
-  widgetLoopbackUrl
+  vuePort,
+  vueUrl,
+  widgetHmrHost,
+  widgetLoopbackUrl,
+  widgetPort,
+  widgetUrl
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
@@ -303,19 +319,24 @@ if (
 ) {
   throw new Error(`Did not observe loopback widget asset: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${remoteLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+const remoteHmrUrls = hmrSocketUrls({ url: remoteUrl, loopbackUrl: remoteLoopbackUrl, configuredHost: remoteHmrHost, port: remotePort });
+if (!network.some((event) => event.method === "Network.webSocketCreated" && remoteHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct loopback remote HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${widgetLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+const widgetHmrUrls = hmrSocketUrls({ url: widgetUrl, loopbackUrl: widgetLoopbackUrl, configuredHost: widgetHmrHost, port: widgetPort });
+if (!network.some((event) => event.method === "Network.webSocketCreated" && widgetHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct loopback widget HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${vanillaLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+const vanillaHmrUrls = hmrSocketUrls({ url: vanillaUrl, loopbackUrl: vanillaLoopbackUrl, configuredHost: vanillaHmrHost, port: vanillaPort });
+if (!network.some((event) => event.method === "Network.webSocketCreated" && vanillaHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct loopback vanilla HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${vueLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+const vueHmrUrls = hmrSocketUrls({ url: vueUrl, loopbackUrl: vueLoopbackUrl, configuredHost: vueHmrHost, port: vuePort });
+if (!network.some((event) => event.method === "Network.webSocketCreated" && vueHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct loopback vue HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
-if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${svelteLoopbackUrl.replace("http://", "ws://")}/ws`)) {
+const svelteHmrUrls = hmrSocketUrls({ url: svelteUrl, loopbackUrl: svelteLoopbackUrl, configuredHost: svelteHmrHost, port: sveltePort });
+if (!network.some((event) => event.method === "Network.webSocketCreated" && svelteHmrUrls.includes(event.url))) {
   throw new Error(`Did not observe direct loopback svelte HMR socket: ${JSON.stringify(network, null, 2)}`);
 }
 const bridgedHostHmrPath = `/dev-server${hostHmrPath}`;
@@ -333,6 +354,9 @@ const directHostHmrUrls = [
 ];
 if (network.some((event) => event.method === "Network.webSocketCreated" && directHostHmrUrls.includes(event.url))) {
   throw new Error(`Host HMR socket was not bridged through Enhance: ${JSON.stringify(network, null, 2)}`);
+}
+if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("/container/") && event.url.endsWith("/dev-server/ws"))) {
+  throw new Error(`A remote HMR socket was bridged through Enhance instead of staying direct: ${JSON.stringify(network, null, 2)}`);
 }
 if (!network.some((event) => event.method === "Network.responseReceived" && event.url === `${backendUrl}/api/remote-profile`)) {
   throw new Error(`Did not observe direct backend HTTP from dynamic remote: ${JSON.stringify(network, null, 2)}`);

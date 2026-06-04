@@ -5,6 +5,7 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const vanillaPublicPath = `${vanillaPathPrefix.replace(/\/$/, "")}/`;
 const { ModuleFederationPlugin } = webpack.container;
@@ -23,6 +24,11 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    client: {
+      webSocketURL: {
+        ...(vanillaHmrHost ? { hostname: vanillaHmrHost } : {}),
+      },
+    },
     devMiddleware: {
       publicPath: vanillaPublicPath,
     },

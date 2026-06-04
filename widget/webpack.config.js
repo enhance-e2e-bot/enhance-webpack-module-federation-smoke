@@ -5,6 +5,7 @@ import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const widgetHmrHost = process.env.WIDGET_HMR_HOST;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
@@ -22,6 +23,11 @@ export default {
   },
   devServer: {
     allowedHosts: "all",
+    client: {
+      webSocketURL: {
+        ...(widgetHmrHost ? { hostname: widgetHmrHost } : {}),
+      },
+    },
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

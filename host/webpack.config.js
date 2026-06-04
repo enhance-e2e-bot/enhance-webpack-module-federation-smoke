@@ -9,10 +9,15 @@ const hostHmrHost = process.env.HOST_HMR_HOST;
 const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
 const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
+const remoteHmrHost = process.env.REMOTE_HMR_HOST;
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
+const widgetHmrHost = process.env.WIDGET_HMR_HOST;
 const vanillaPort = process.env.VANILLA_PORT ?? "4580";
+const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 const vuePort = process.env.VUE_PORT ?? "4581";
+const vueHmrHost = process.env.VUE_HMR_HOST;
 const sveltePort = process.env.SVELTE_PORT ?? "4582";
+const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const { ModuleFederationPlugin } = webpack.container;
 const hostOrigins = [`http://localhost:${hostPort}`, `http://127.0.0.1:${hostPort}`];
@@ -35,14 +40,19 @@ const websocketOrigins = [
   ...(hostHmrHost ? [`ws://${hostHmrHost}:${hostPort}`] : []),
   `ws://localhost:${remotePort}`,
   `ws://127.0.0.1:${remotePort}`,
+  ...(remoteHmrHost ? [`ws://${remoteHmrHost}:${remotePort}`] : []),
   `ws://localhost:${widgetPort}`,
   `ws://127.0.0.1:${widgetPort}`,
+  ...(widgetHmrHost ? [`ws://${widgetHmrHost}:${widgetPort}`] : []),
   `ws://localhost:${vanillaPort}`,
   `ws://127.0.0.1:${vanillaPort}`,
+  ...(vanillaHmrHost ? [`ws://${vanillaHmrHost}:${vanillaPort}`] : []),
   `ws://localhost:${vuePort}`,
   `ws://127.0.0.1:${vuePort}`,
+  ...(vueHmrHost ? [`ws://${vueHmrHost}:${vuePort}`] : []),
   `ws://localhost:${sveltePort}`,
   `ws://127.0.0.1:${sveltePort}`,
+  ...(svelteHmrHost ? [`ws://${svelteHmrHost}:${sveltePort}`] : []),
   `ws://localhost:${backendPort}`,
   `ws://127.0.0.1:${backendPort}`,
 ];

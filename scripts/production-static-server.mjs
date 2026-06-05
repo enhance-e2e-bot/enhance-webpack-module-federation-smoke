@@ -13,6 +13,7 @@ const vuePort = Number(process.env.VUE_PORT ?? "4581");
 const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 const productionStaticCacheMode = process.env.PRODUCTION_STATIC_CACHE_MODE ?? "no-store";
+const productionStaticCoep = process.env.PRODUCTION_STATIC_COEP ?? "";
 const credentialCookieName = "mf_remote_entry_auth";
 const credentialCookieValue = "mf-entry-credential-cookie-secret";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
@@ -35,6 +36,10 @@ assertChromeAllowedPorts({
     { name: "BACKEND_PORT", port: backendPort },
   ],
 });
+
+if (productionStaticCoep && !["credentialless", "require-corp"].includes(productionStaticCoep)) {
+  throw new Error("PRODUCTION_STATIC_COEP must be credentialless or require-corp");
+}
 
 function formatUrlHost(host) {
   if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
@@ -123,6 +128,7 @@ function hostCsp() {
 
 function staticHeaders({ csp = "", cors = false } = {}) {
   return {
+    ...crossOriginIsolationHeaders(cors ? "resource" : "document"),
     ...(cors
       ? {
           "Access-Control-Allow-Headers": "content-type",
@@ -135,12 +141,27 @@ function staticHeaders({ csp = "", cors = false } = {}) {
   };
 }
 
+function crossOriginIsolationHeaders(kind) {
+  if (!productionStaticCoep) return {};
+  return {
+    "Cross-Origin-Embedder-Policy": productionStaticCoep,
+    ...(kind === "document"
+      ? {
+          "Cross-Origin-Opener-Policy": "same-origin",
+        }
+      : {
+          "Cross-Origin-Resource-Policy": "cross-origin",
+        }),
+  };
+}
+
 function credentialCorsHeaders(request) {
   return {
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Headers": "content-type",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Origin": request.headers.get("Origin") || originFor("http", "localhost", hostPort),
+    ...crossOriginIsolationHeaders("resource"),
     Vary: "Origin",
   };
 }
@@ -193,6 +214,7 @@ function responseForFile({
   cacheMode = "no-store",
   headers = {},
   pathname,
+  publicRoot = "",
   remoteName = "",
   request,
   requestUrl,
@@ -208,7 +230,20 @@ function responseForFile({
   const safeCandidate = candidate === path.resolve(root) || candidate.startsWith(rootPrefix);
   if (!safeCandidate) return new Response("Forbidden", { status: 403, headers });
 
-  const filePath = existsSync(candidate) && statSync(candidate).isFile() ? candidate : spaFallback ? path.resolve(root, "index.html") : "";
+  const publicCandidate = publicRoot ? path.resolve(publicRoot, relative) : "";
+  const publicRootPrefix = publicRoot ? `${path.resolve(publicRoot)}${path.sep}` : "";
+  const safePublicCandidate =
+    publicRoot && (publicCandidate === path.resolve(publicRoot) || publicCandidate.startsWith(publicRootPrefix));
+  if (publicRoot && !safePublicCandidate) return new Response("Forbidden", { status: 403, headers });
+
+  const filePath =
+    existsSync(candidate) && statSync(candidate).isFile()
+      ? candidate
+      : publicCandidate && existsSync(publicCandidate) && statSync(publicCandidate).isFile()
+        ? publicCandidate
+        : spaFallback
+          ? path.resolve(root, "index.html")
+          : "";
   if (!filePath || !existsSync(filePath)) return new Response("Not found", { status: 404, headers });
 
   const responseHeaders = {
@@ -361,6 +396,7 @@ function createHostServer() {
 
 function createRemoteServer({ aliasPaths = [], name, port }) {
   const root = path.resolve(projectRoot, `${name}/dist`);
+  const publicRoot = path.resolve(projectRoot, `${name}/public`);
   const headers = staticHeaders({ cors: true });
   return Bun.serve({
     fetch(request) {
@@ -382,6 +418,7 @@ function createRemoteServer({ aliasPaths = [], name, port }) {
         cacheMode: productionStaticCacheMode,
         headers,
         pathname: url.pathname,
+        publicRoot,
         remoteName: name,
         request,
         requestUrl: url,
@@ -408,6 +445,7 @@ console.log(
     {
       aliases,
       backendPort,
+      coep: productionStaticCoep || "none",
       hostPort,
       mode: "production-static",
       remotePort,

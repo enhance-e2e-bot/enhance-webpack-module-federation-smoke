@@ -11,6 +11,11 @@ const widgetOrigin = `http://localhost:${widgetPort}`;
 const vanillaOrigin = `http://localhost:${vanillaPort}`;
 const vueOrigin = `http://localhost:${vuePort}`;
 const svelteOrigin = `http://localhost:${sveltePort}`;
+const backendCoep = process.env.BACKEND_COEP ?? "";
+
+if (backendCoep && !["credentialless", "require-corp"].includes(backendCoep)) {
+  throw new Error("BACKEND_COEP must be credentialless or require-corp");
+}
 
 function secret(name) {
   return `${name}-${port}`;
@@ -43,6 +48,7 @@ function corsHeaders(request) {
 function json(request, payload) {
   return new Response(JSON.stringify(payload), {
     headers: {
+      ...backendCrossOriginIsolationHeaders(),
       ...corsHeaders(request),
       "Content-Type": "application/json",
     },
@@ -52,10 +58,19 @@ function json(request, payload) {
 function html(body) {
   return new Response(body, {
     headers: {
+      ...backendCrossOriginIsolationHeaders(),
       "Cache-Control": "no-store",
       "Content-Type": "text/html; charset=utf-8",
     },
   });
+}
+
+function backendCrossOriginIsolationHeaders() {
+  if (!backendCoep) return {};
+  return {
+    "Cross-Origin-Embedder-Policy": backendCoep,
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  };
 }
 
 const server = Bun.serve({
@@ -204,6 +219,7 @@ const server = Bun.serve({
       });
       return new Response(stream, {
         headers: {
+          ...backendCrossOriginIsolationHeaders(),
           ...corsHeaders(request),
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-store",
@@ -291,4 +307,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`federation smoke backend listening on ${server.port}`);
+console.log(JSON.stringify({ backendCoep: backendCoep || "none", port: server.port }));

@@ -248,8 +248,18 @@ if (mode === "reload") {
 }
 
 await waitForProviderReady(page);
+let marker = null;
 if (expectedMarker) {
-  await page.waitFor(`window.__remoteProviderAuthNoReloadMarker === ${JSON.stringify(expectedMarker)}`, 1000);
+  marker = await page.evaluate(`(() => ({
+    marker: window.__remoteProviderAuthNoReloadMarker || null,
+    timeOrigin: performance.timeOrigin
+  }))()`);
+  if (marker.marker !== expectedMarker) {
+    throw new Error(`Remote provider HMR marker was not preserved: ${JSON.stringify(marker)}`);
+  }
+  await startFreshOverlaySession(page, { name: `remote-provider-auth-${state}-marker` });
+  await waitForProviderReady(page);
+  await clearComposer(page);
 } else if (mode === "preserve") {
   await startFreshOverlaySession(page, { name: `remote-provider-auth-${state}-recovery` });
   await waitForProviderReady(page);
@@ -318,6 +328,7 @@ console.log(
   JSON.stringify(
     {
       frameSelection: { label: frameSelection.selectedPill.label, text: frameSelection.rect.text },
+      marker,
       mode,
       network,
       popupResult,

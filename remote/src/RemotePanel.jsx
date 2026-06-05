@@ -1,10 +1,26 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { remoteCopy } from "./copy";
+import { remoteCopy } from "./copy.js";
 import "./styles.css";
 
-const RemoteLazyAssetPanel = lazy(() => import(/* webpackChunkName: "remote-lazy-asset-panel" */ "./RemoteLazyAssetPanel"));
+const RemoteLazyAssetPanel = lazy(() => import(/* webpackChunkName: "remote-lazy-asset-panel" */ "./RemoteLazyAssetPanel.jsx"));
 const WidgetBadge = lazy(() => import("widgetFederation/WidgetBadge"));
+let remoteHmrVersion = 0;
+const remoteHmrListeners = new Set();
+
+function emitRemoteHmrUpdate() {
+  remoteHmrVersion += 1;
+  for (const listener of remoteHmrListeners) listener(remoteHmrVersion);
+}
+
+function useRemoteHmrUpdate() {
+  const [, setVersion] = useState(remoteHmrVersion);
+
+  useEffect(() => {
+    remoteHmrListeners.add(setVersion);
+    return () => remoteHmrListeners.delete(setVersion);
+  }, []);
+}
 
 function maskEntries(params) {
   const sensitive = /^(code|client_secret|access_token)$/i;
@@ -247,6 +263,8 @@ function RemoteProviderAuth({ backendOrigin }) {
 }
 
 export default function RemotePanel({ backendOrigin }) {
+  useRemoteHmrUpdate();
+
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
   const [lazyAssetOpen, setLazyAssetOpen] = useState(false);
@@ -357,4 +375,8 @@ export default function RemotePanel({ backendOrigin }) {
         : null}
     </section>
   );
+}
+
+if (module.hot) {
+  module.hot.accept(["./copy.js", "./styles.css", "./RemoteLazyAssetPanel.jsx"], emitRemoteHmrUpdate);
 }

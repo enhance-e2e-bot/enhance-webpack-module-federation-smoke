@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import remoteLazyAssetUrl from "./remote-lazy-asset.svg";
-import { remoteCopy } from "./copy";
+import { remoteCopy } from "./copy.js";
 
 export default function RemoteLazyAssetPanel({ backendOrigin }) {
   const [backendLabel, setBackendLabel] = useState("loading remote lazy asset backend");

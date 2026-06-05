@@ -398,6 +398,7 @@ export async function connectPreview(port) {
 }
 
 export async function clickAt(page, x, y) {
+  await page.send("Page.bringToFront");
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" });
   await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
   await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });

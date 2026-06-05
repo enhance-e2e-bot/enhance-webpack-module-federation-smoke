@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,13 +60,25 @@ function aliasEntryUrl({ aliasPath, port }) {
   return `${originFor("http", "127.0.0.1", port)}${aliasPath}/remoteEntry.js`;
 }
 
+function remoteEntryIntegrity(name) {
+  const body = readFileSync(path.resolve(projectRoot, `${name}/dist/remoteEntry.js`));
+  return `sha384-${createHash("sha384").update(body).digest("base64")}`;
+}
+
+function runtimeRemote({ aliasPath, name, port }) {
+  return {
+    entry: aliasEntryUrl({ aliasPath, port }),
+    integrity: remoteEntryIntegrity(name),
+  };
+}
+
 const runtimeConfig = {
   remotes: {
-    remoteFederation: { entry: aliasEntryUrl({ aliasPath: aliases.remote, port: remotePort }) },
-    svelteFederation: { entry: aliasEntryUrl({ aliasPath: aliases.svelte, port: sveltePort }) },
-    vanillaFederation: { entry: aliasEntryUrl({ aliasPath: aliases.vanilla, port: vanillaPort }) },
-    vueFederation: { entry: aliasEntryUrl({ aliasPath: aliases.vue, port: vuePort }) },
-    widgetFederation: { entry: aliasEntryUrl({ aliasPath: aliases.widget, port: widgetPort }) },
+    remoteFederation: runtimeRemote({ aliasPath: aliases.remote, name: "remote", port: remotePort }),
+    svelteFederation: runtimeRemote({ aliasPath: aliases.svelte, name: "svelte", port: sveltePort }),
+    vanillaFederation: runtimeRemote({ aliasPath: aliases.vanilla, name: "vanilla", port: vanillaPort }),
+    vueFederation: runtimeRemote({ aliasPath: aliases.vue, name: "vue", port: vuePort }),
+    widgetFederation: runtimeRemote({ aliasPath: aliases.widget, name: "widget", port: widgetPort }),
   },
   secretSentinel: "production-runtime-config-secret-federation-durable",
   source: "production-static-runtime-config",

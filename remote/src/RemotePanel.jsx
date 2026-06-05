@@ -47,8 +47,10 @@ const remoteOAuthCallbackSearchKeys = [
 function remoteOAuthCallbackUrl() {
   const url = new URL("/remote-callback", location.origin);
   const current = new URLSearchParams(location.search);
+  const searchKeys =
+    current.get("oauthCallbackConfig") === "runtime-config-only" ? ["playground", "session"] : remoteOAuthCallbackSearchKeys;
 
-  for (const key of remoteOAuthCallbackSearchKeys) {
+  for (const key of searchKeys) {
     const value = current.get(key);
     if (value) url.searchParams.set(key, value);
   }

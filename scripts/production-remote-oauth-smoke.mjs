@@ -44,7 +44,12 @@ import {
 import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
+const callbackMode = process.argv[3] ?? "preserve-overrides";
 const productionToken = `production-remote-oauth-${Date.now()}`;
+
+if (!["preserve-overrides", "runtime-config-only"].includes(callbackMode)) {
+  throw new Error(`Callback mode must be preserve-overrides or runtime-config-only, received ${callbackMode}`);
+}
 
 assertChromeAllowedPorts({
   ports: [
@@ -73,6 +78,10 @@ function aliasBaseUrl(origin, aliasPath) {
 
 function entryUrl(origin, aliasPath, cacheSuffix) {
   return `${aliasBaseUrl(origin, aliasPath)}/remoteEntry.js?prod-cache=${productionToken}-${cacheSuffix}`;
+}
+
+function runtimeEntryUrl(origin, aliasPath) {
+  return `${aliasBaseUrl(origin, aliasPath)}/remoteEntry.js`;
 }
 
 function remoteEntryIntegrity(projectName) {
@@ -160,6 +169,9 @@ async function navigateWithProductionEntries(page) {
     current.searchParams.set("vanillaIntegrity", ${JSON.stringify(entryIntegrities.vanilla)});
     current.searchParams.set("vueIntegrity", ${JSON.stringify(entryIntegrities.vue)});
     current.searchParams.set("svelteIntegrity", ${JSON.stringify(entryIntegrities.svelte)});
+    if (${JSON.stringify(callbackMode)} === "runtime-config-only") {
+      current.searchParams.set("oauthCallbackConfig", "runtime-config-only");
+    }
     location.href = current.toString();
   })()`);
 }
@@ -259,6 +271,13 @@ async function readRuntime(page) {
 
 function assertConfigParams(runtime) {
   const actual = runtime.configParams;
+  if (callbackMode === "runtime-config-only") {
+    const present = Object.entries(actual).filter(([, value]) => value);
+    if (present.length > 0) {
+      throw new Error(`Production remote OAuth callback kept URL remote override params instead of using runtime config: ${JSON.stringify(actual, null, 2)}`);
+    }
+    return;
+  }
   const expected = {
     remote: entryUrls.remote,
     remoteIntegrity: entryIntegrities.remote,
@@ -307,6 +326,11 @@ function assertRuntime(runtime) {
   if (missingQueryParts.length > 0) {
     throw new Error(`Remote OAuth query text mismatch: ${JSON.stringify({ missingQueryParts, runtime }, null, 2)}`);
   }
+  const remoteOverridePattern =
+    /(?:^|&)(?:remote|widget|vanilla|vue|svelte|remoteIntegrity|widgetIntegrity|vanillaIntegrity|vueIntegrity|svelteIntegrity)=/;
+  if (callbackMode === "runtime-config-only" && remoteOverridePattern.test(runtime.remoteOauthQuery)) {
+    throw new Error(`Runtime-config-only OAuth callback kept remote override text: ${JSON.stringify(runtime, null, 2)}`);
+  }
   if (runtime.remoteOauthHash !== "access_token=[redacted]&plainHash=kept") {
     throw new Error(`Remote OAuth hash text mismatch: ${JSON.stringify(runtime, null, 2)}`);
   }
@@ -348,7 +372,7 @@ function assertScript({ actualCrossOrigin, actualIntegrity, actualSrc, expectedI
 }
 
 function assertNetwork(network) {
-  for (const [name, url] of Object.entries(entryUrls)) {
+  for (const [name, url] of Object.entries(expectedPostRedirectEntryUrls)) {
     const response = network.find((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === url);
     if (!response) throw new Error(`${name} production remoteEntry response was not observed after remote OAuth: ${JSON.stringify(network, null, 2)}`);
     const cacheControl = headerValue(response.headers, "Cache-Control");
@@ -379,6 +403,13 @@ const entryUrls = {
   vue: entryUrl(vueLoopbackUrl, aliases.vue, "vue"),
   widget: entryUrl(widgetLoopbackUrl, aliases.widget, "widget"),
 };
+const runtimeConfigEntryUrls = {
+  remote: runtimeEntryUrl(remoteLoopbackUrl, aliases.remote),
+  svelte: runtimeEntryUrl(svelteLoopbackUrl, aliases.svelte),
+  vanilla: runtimeEntryUrl(vanillaLoopbackUrl, aliases.vanilla),
+  vue: runtimeEntryUrl(vueLoopbackUrl, aliases.vue),
+  widget: runtimeEntryUrl(widgetLoopbackUrl, aliases.widget),
+};
 const entryIntegrities = {
   remote: remoteEntryIntegrity("remote"),
   svelte: remoteEntryIntegrity("svelte"),
@@ -386,6 +417,7 @@ const entryIntegrities = {
   vue: remoteEntryIntegrity("vue"),
   widget: remoteEntryIntegrity("widget"),
 };
+const expectedPostRedirectEntryUrls = callbackMode === "runtime-config-only" ? runtimeConfigEntryUrls : entryUrls;
 
 const page = await connectPreview(port);
 await page.send("Network.enable").catch(() => {});
@@ -416,7 +448,7 @@ assertScript({
   actualIntegrity: runtime.remoteScriptIntegrity,
   actualSrc: runtime.remoteScriptSrc,
   expectedIntegrity: entryIntegrities.remote,
-  expectedSrc: entryUrls.remote,
+  expectedSrc: expectedPostRedirectEntryUrls.remote,
   label: "remote",
 });
 assertScript({
@@ -424,7 +456,7 @@ assertScript({
   actualIntegrity: runtime.widgetScriptIntegrity,
   actualSrc: runtime.widgetScriptSrc,
   expectedIntegrity: entryIntegrities.widget,
-  expectedSrc: entryUrls.widget,
+  expectedSrc: expectedPostRedirectEntryUrls.widget,
   label: "widget",
 });
 assertScript({
@@ -432,7 +464,7 @@ assertScript({
   actualIntegrity: runtime.vanillaScriptIntegrity,
   actualSrc: runtime.vanillaScriptSrc,
   expectedIntegrity: entryIntegrities.vanilla,
-  expectedSrc: entryUrls.vanilla,
+  expectedSrc: expectedPostRedirectEntryUrls.vanilla,
   label: "vanilla",
 });
 assertScript({
@@ -440,7 +472,7 @@ assertScript({
   actualIntegrity: runtime.vueScriptIntegrity,
   actualSrc: runtime.vueScriptSrc,
   expectedIntegrity: entryIntegrities.vue,
-  expectedSrc: entryUrls.vue,
+  expectedSrc: expectedPostRedirectEntryUrls.vue,
   label: "vue",
 });
 assertScript({
@@ -448,7 +480,7 @@ assertScript({
   actualIntegrity: runtime.svelteScriptIntegrity,
   actualSrc: runtime.svelteScriptSrc,
   expectedIntegrity: entryIntegrities.svelte,
-  expectedSrc: entryUrls.svelte,
+  expectedSrc: expectedPostRedirectEntryUrls.svelte,
   label: "svelte",
 });
 assertNetwork(network);
@@ -490,8 +522,10 @@ console.log(
     {
       entryIntegrities,
       entryUrls,
+      callbackMode,
       network,
       productionToken,
+      runtimeConfigEntryUrls,
       runtime,
       store: {
         contextPills: store.contextPills.length,

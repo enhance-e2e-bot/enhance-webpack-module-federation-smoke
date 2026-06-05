@@ -5,6 +5,7 @@ import webpack from "webpack";
 import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
 let remoteLazyAssetChunkMode = process.env.REMOTE_LAZY_ASSET_CHUNK_MODE === "fail" ? "fail" : "ok";
@@ -128,8 +129,8 @@ function addRemoteLazyAssetChunkFailureMiddleware({ middlewares }) {
 }
 
 export default {
-  mode: "development",
-  devtool: "eval-source-map",
+  mode: isProductionStaticBuild ? "production" : "development",
+  devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./remote/src/index.jsx",
   output: {
     assetModuleFilename: "assets/[name][ext]",

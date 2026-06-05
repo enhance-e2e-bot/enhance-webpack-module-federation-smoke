@@ -5,6 +5,7 @@ import webpack from "webpack";
 import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
@@ -13,8 +14,8 @@ const vanillaPublicPath = `${vanillaPathPrefix.replace(/\/$/, "")}/`;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
-  mode: "development",
-  devtool: "eval-source-map",
+  mode: isProductionStaticBuild ? "production" : "development",
+  devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./vanilla/src/index.js",
   output: {
     chunkFilename: "[name].vanilla-bundle.js",

@@ -5,14 +5,15 @@ import webpack from "webpack";
 import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const widgetHmrHost = process.env.WIDGET_HMR_HOST;
 const widgetPublicPathAlias = process.env.WIDGET_PUBLIC_PATH_ALIAS;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
-  mode: "development",
-  devtool: "eval-source-map",
+  mode: isProductionStaticBuild ? "production" : "development",
+  devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./widget/src/index.jsx",
   output: {
     assetModuleFilename: "assets/[name][ext]",

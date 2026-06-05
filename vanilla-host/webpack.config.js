@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import webpack from "webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const hostHmrHost = process.env.HOST_HMR_HOST;
 const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
@@ -132,8 +133,8 @@ function installRuntimeConfigScript(devServer) {
 }
 
 export default {
-  mode: "development",
-  devtool: "eval-source-map",
+  mode: isProductionStaticBuild ? "production" : "development",
+  devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./vanilla-host/src/index.js",
   output: {
     clean: true,

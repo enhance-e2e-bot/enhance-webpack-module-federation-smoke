@@ -5,14 +5,15 @@ import webpack from "webpack";
 import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const sveltePublicPathAlias = process.env.SVELTE_PUBLIC_PATH_ALIAS;
 const { ModuleFederationPlugin } = webpack.container;
 
 export default {
-  mode: "development",
-  devtool: "eval-source-map",
+  mode: isProductionStaticBuild ? "production" : "development",
+  devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./svelte/src/index.js",
   output: {
     chunkFilename: "[name].svelte-bundle.js",
@@ -51,9 +52,9 @@ export default {
           loader: "svelte-loader",
           options: {
             compilerOptions: {
-              dev: true,
+              dev: !isProductionStaticBuild,
             },
-            hotReload: true,
+            hotReload: !isProductionStaticBuild,
           },
         },
       },

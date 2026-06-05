@@ -6,6 +6,7 @@ import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
+const vueChunkFilename = isProductionStaticBuild ? "[name].[contenthash:8].vue-bundle.js" : "[name].vue-bundle.js";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const vueHmrHost = process.env.VUE_HMR_HOST;
 const vuePublicPathAlias = process.env.VUE_PUBLIC_PATH_ALIAS;
@@ -16,7 +17,7 @@ export default {
   devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./vue/src/index.js",
   output: {
-    chunkFilename: "[name].vue-bundle.js",
+    chunkFilename: vueChunkFilename,
     clean: true,
     filename: "vue-bundle.js",
     path: path.resolve(__dirname, "dist"),

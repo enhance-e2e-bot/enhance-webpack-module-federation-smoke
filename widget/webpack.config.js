@@ -6,6 +6,8 @@ import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
+const widgetChunkFilename = isProductionStaticBuild ? "[name].[contenthash:8].widget-bundle.js" : "[name].widget-bundle.js";
+const widgetAssetFilename = isProductionStaticBuild ? "assets/[name].[contenthash:8][ext]" : "assets/[name][ext]";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const widgetHmrHost = process.env.WIDGET_HMR_HOST;
 const widgetPublicPathAlias = process.env.WIDGET_PUBLIC_PATH_ALIAS;
@@ -16,8 +18,8 @@ export default {
   devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./widget/src/index.jsx",
   output: {
-    assetModuleFilename: "assets/[name][ext]",
-    chunkFilename: "[name].widget-bundle.js",
+    assetModuleFilename: widgetAssetFilename,
+    chunkFilename: widgetChunkFilename,
     clean: true,
     filename: "widget-bundle.js",
     path: path.resolve(__dirname, "dist"),

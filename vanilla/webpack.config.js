@@ -6,6 +6,7 @@ import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
+const vanillaChunkFilename = isProductionStaticBuild ? "[name].[contenthash:8].vanilla-bundle.js" : "[name].vanilla-bundle.js";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
@@ -18,7 +19,7 @@ export default {
   devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./vanilla/src/index.js",
   output: {
-    chunkFilename: "[name].vanilla-bundle.js",
+    chunkFilename: vanillaChunkFilename,
     clean: true,
     filename: "vanilla-bundle.js",
     path: path.resolve(__dirname, "dist"),

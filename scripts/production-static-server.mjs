@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
@@ -11,6 +11,7 @@ const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 const vuePort = Number(process.env.VUE_PORT ?? "4581");
 const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
+const productionStaticCacheMode = process.env.PRODUCTION_STATIC_CACHE_MODE ?? "no-store";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const aliases = {
   remote: normalizePathPrefix(process.env.REMOTE_PUBLIC_PATH_ALIAS ?? "/cdn/remote-mf"),
@@ -69,6 +70,13 @@ const runtimeConfig = {
   secretSentinel: "production-runtime-config-secret-federation-durable",
   source: "production-static-runtime-config",
 };
+const bundleMarkers = {
+  remote: ".remote-bundle.js",
+  svelte: ".svelte-bundle.js",
+  vanilla: ".vanilla-bundle.js",
+  vue: ".vue-bundle.js",
+  widget: ".widget-bundle.js",
+};
 
 function hostCsp() {
   const hostOrigins = loopbackOrigins("http", hostPort);
@@ -120,6 +128,22 @@ function contentType(filePath) {
   return "application/octet-stream";
 }
 
+function cacheControlForFile({ cacheMode, filePath }) {
+  if (cacheMode === "long-cache" && /\.(css|js|svg)$/.test(filePath)) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "no-store";
+}
+
+function staleRemoteEntryBody({ filePath, name }) {
+  const marker = bundleMarkers[name];
+  if (!marker) throw new Error(`Unknown remote bundle marker ${name}`);
+  const body = readFileSync(filePath, "utf8");
+  const stale = body.replaceAll(marker, `.stale-${name}${marker}`);
+  if (stale === body) throw new Error(`remoteEntry did not contain chunk marker ${marker}`);
+  return stale;
+}
+
 function mapAlias(pathname, aliasPaths) {
   for (const aliasPath of aliasPaths) {
     const alias = normalizePathPrefix(aliasPath);
@@ -130,7 +154,7 @@ function mapAlias(pathname, aliasPaths) {
   return pathname;
 }
 
-function responseForFile({ aliasPaths = [], headers = {}, pathname, root, spaFallback = false }) {
+function responseForFile({ aliasPaths = [], cacheMode = "no-store", headers = {}, pathname, remoteName = "", requestUrl, root, spaFallback = false }) {
   const mappedPathname = mapAlias(pathname, aliasPaths);
   const normalized = path.normalize(decodeURIComponent(mappedPathname)).replace(/^(\.\.(\/|\\|$))+/, "");
   const relative = normalized.replace(/^\/+/, "") || "index.html";
@@ -142,10 +166,23 @@ function responseForFile({ aliasPaths = [], headers = {}, pathname, root, spaFal
   const filePath = existsSync(candidate) && statSync(candidate).isFile() ? candidate : spaFallback ? path.resolve(root, "index.html") : "";
   if (!filePath || !existsSync(filePath)) return new Response("Not found", { status: 404, headers });
 
+  const responseHeaders = {
+    ...headers,
+    "Cache-Control": cacheControlForFile({ cacheMode, filePath }),
+    "Content-Type": contentType(filePath),
+  };
+  if (remoteName && path.basename(filePath) === "remoteEntry.js" && requestUrl?.searchParams.get("mf-entry") === "stale") {
+    return new Response(staleRemoteEntryBody({ filePath, name: remoteName }), {
+      headers: {
+        ...responseHeaders,
+        "X-Enhance-MF-Stale-Entry": remoteName,
+      },
+    });
+  }
+
   return new Response(Bun.file(filePath), {
     headers: {
-      ...headers,
-      "Content-Type": contentType(filePath),
+      ...responseHeaders,
     },
   });
 }
@@ -191,7 +228,7 @@ function createHostServer() {
           },
         });
       }
-      return responseForFile({ headers, pathname: url.pathname, root, spaFallback: true });
+      return responseForFile({ headers, pathname: url.pathname, requestUrl: url, root, spaFallback: true });
     },
     hostname: "127.0.0.1",
     port: hostPort,
@@ -211,7 +248,15 @@ function createRemoteServer({ aliasPaths = [], name, port }) {
     fetch(request) {
       const url = new URL(request.url);
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-      return responseForFile({ aliasPaths, headers, pathname: url.pathname, root });
+      return responseForFile({
+        aliasPaths,
+        cacheMode: productionStaticCacheMode,
+        headers,
+        pathname: url.pathname,
+        remoteName: name,
+        requestUrl: url,
+        root,
+      });
     },
     hostname: "127.0.0.1",
     port,

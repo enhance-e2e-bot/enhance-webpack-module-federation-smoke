@@ -390,13 +390,21 @@ for (const [name, scriptSrc, scriptIntegrity, scriptCrossOrigin, loads, expected
 }
 
 const publicPathAssertions = [
-  { includes: "remote-bundle.js", label: "remote exposed/vendor chunk", prefix: `${aliasBases.remote}/` },
-  { includes: "widget-bundle.js", label: "widget exposed/lazy chunk", prefix: `${aliasBases.widget}/` },
-  { includes: "widget-worker.js", label: "widget worker asset", prefix: `${aliasBases.widget}/` },
-  { includes: "widget-badge.svg", label: "widget image asset", prefix: `${aliasBases.widget}/` },
-  { includes: "vanilla-bundle.js", label: "vanilla exposed chunk", prefix: `${aliasBases.vanilla}/` },
-  { includes: "vue-bundle.js", label: "vue exposed chunk", prefix: `${aliasBases.vue}/` },
-  { includes: "svelte-bundle.js", label: "svelte exposed chunk", prefix: `${aliasBases.svelte}/` },
+  { label: "remote exposed/vendor chunk", matcher: (url) => url.includes("remote-bundle.js"), prefix: `${aliasBases.remote}/` },
+  { label: "widget exposed/lazy chunk", matcher: (url) => url.includes("widget-bundle.js"), prefix: `${aliasBases.widget}/` },
+  {
+    label: "widget worker asset",
+    matcher: (url) => /\/assets\/widget-worker(?:\.[a-f0-9]{8})?\.js$/.test(new URL(url).pathname),
+    prefix: `${aliasBases.widget}/`,
+  },
+  {
+    label: "widget image asset",
+    matcher: (url) => /\/assets\/widget-badge(?:\.[a-f0-9]{8})?\.svg$/.test(new URL(url).pathname),
+    prefix: `${aliasBases.widget}/`,
+  },
+  { label: "vanilla exposed chunk", matcher: (url) => url.includes("vanilla-bundle.js"), prefix: `${aliasBases.vanilla}/` },
+  { label: "vue exposed chunk", matcher: (url) => url.includes("vue-bundle.js"), prefix: `${aliasBases.vue}/` },
+  { label: "svelte exposed chunk", matcher: (url) => url.includes("svelte-bundle.js"), prefix: `${aliasBases.svelte}/` },
 ];
 for (const assertion of publicPathAssertions) {
   const matches = network.filter(
@@ -404,7 +412,7 @@ for (const assertion of publicPathAssertions) {
       event.method === "Network.responseReceived" &&
       event.status === 200 &&
       event.url.startsWith(assertion.prefix) &&
-      event.url.includes(assertion.includes)
+      assertion.matcher(event.url)
   );
   if (matches.length === 0) {
     throw new Error(`Did not observe ${assertion.label} from production alias public path ${assertion.prefix}: ${JSON.stringify(network, null, 2)}`);

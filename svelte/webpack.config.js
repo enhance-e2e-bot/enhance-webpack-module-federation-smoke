@@ -6,6 +6,7 @@ import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
+const svelteChunkFilename = isProductionStaticBuild ? "[name].[contenthash:8].svelte-bundle.js" : "[name].svelte-bundle.js";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const sveltePublicPathAlias = process.env.SVELTE_PUBLIC_PATH_ALIAS;
@@ -16,7 +17,7 @@ export default {
   devtool: isProductionStaticBuild ? false : "eval-source-map",
   entry: "./svelte/src/index.js",
   output: {
-    chunkFilename: "[name].svelte-bundle.js",
+    chunkFilename: svelteChunkFilename,
     clean: true,
     filename: "svelte-bundle.js",
     path: path.resolve(__dirname, "dist"),

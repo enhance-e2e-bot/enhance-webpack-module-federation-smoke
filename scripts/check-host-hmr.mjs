@@ -21,6 +21,11 @@ import {
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
+const markerGlobal = process.argv[3] || "";
+const expectedMarker = process.argv[4] || "";
+if ((markerGlobal && !expectedMarker) || (!markerGlobal && expectedMarker)) {
+  throw new Error("Pass both marker global and expected marker, or neither");
+}
 const page = await connectPreview(port);
 const remoteCopies = [currentRemoteCopy, nextRemoteCopy];
 const widgetCopies = [currentWidgetCopy, nextWidgetCopy];
@@ -177,5 +182,16 @@ if (runtime.sameOriginIframeHasBackendSecret || runtime.sameOriginIframeHasSourc
   throw new Error(`Same-origin iframe sentinel leaked after HMR: ${JSON.stringify(runtime)}`);
 }
 
+let marker = null;
+if (markerGlobal) {
+  marker = await page.evaluate(`(() => ({
+    marker: window[${JSON.stringify(markerGlobal)}] || null,
+    timeOrigin: performance.timeOrigin
+  }))()`);
+  if (marker.marker !== expectedMarker) {
+    throw new Error(`Host HMR marker was not preserved: ${JSON.stringify(marker)}`);
+  }
+}
+
 page.close();
-console.log(JSON.stringify({ runtime }, null, 2));
+console.log(JSON.stringify({ marker, runtime }, null, 2));

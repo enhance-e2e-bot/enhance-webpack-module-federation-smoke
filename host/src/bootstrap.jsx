@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { hostCopy } from "./copy";
+import { hostCopy } from "./copy.js";
 import "./styles.css";
 
 const RemotePanel = lazy(() => import("remoteFederation/RemotePanel"));
@@ -482,8 +482,6 @@ function renderApp() {
 
 renderApp();
 
-const hot = import.meta.webpackHot;
-
-if (hot) {
-  hot.accept(["./copy", "./styles.css", "./LazyFederationRoute.jsx"], renderApp);
+if (module.hot) {
+  module.hot.accept(["./copy.js", "./styles.css", "./LazyFederationRoute.jsx"], renderApp);
 }

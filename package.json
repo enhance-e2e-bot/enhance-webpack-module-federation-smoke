@@ -11,7 +11,7 @@
     "vue": "webpack serve --config vue/webpack.config.js --host ${VUE_BIND_HOST:-127.0.0.1} --port ${VUE_PORT:-4581}",
     "svelte": "webpack serve --config svelte/webpack.config.js --host ${SVELTE_BIND_HOST:-127.0.0.1} --port ${SVELTE_PORT:-4582}",
     "backend": "bun backend.js",
-    "build": "webpack --config svelte/webpack.config.js --mode production && webpack --config vue/webpack.config.js --mode production && webpack --config vanilla/webpack.config.js --mode production && webpack --config widget/webpack.config.js --mode production && webpack --config remote/webpack.config.js --mode production && webpack --config host/webpack.config.js --mode production && webpack --config vanilla-host/webpack.config.js --mode production"
+    "build": "export WEBPACK_PRODUCTION_STATIC=1 && webpack --config svelte/webpack.config.js --mode production && webpack --config vue/webpack.config.js --mode production && webpack --config vanilla/webpack.config.js --mode production && webpack --config widget/webpack.config.js --mode production && webpack --config remote/webpack.config.js --mode production && webpack --config host/webpack.config.js --mode production && webpack --config vanilla-host/webpack.config.js --mode production"
   },
   "dependencies": {
     "@babel/core": "^7.29.7",

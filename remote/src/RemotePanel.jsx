@@ -29,6 +29,33 @@ function maskEntries(params) {
     .join("&");
 }
 
+const remoteOAuthCallbackSearchKeys = [
+  "playground",
+  "session",
+  "remote",
+  "widget",
+  "vanilla",
+  "vue",
+  "svelte",
+  "remoteIntegrity",
+  "widgetIntegrity",
+  "vanillaIntegrity",
+  "vueIntegrity",
+  "svelteIntegrity",
+];
+
+function remoteOAuthCallbackUrl() {
+  const url = new URL("/remote-callback", location.origin);
+  const current = new URLSearchParams(location.search);
+
+  for (const key of remoteOAuthCallbackSearchKeys) {
+    const value = current.get(key);
+    if (value) url.searchParams.set(key, value);
+  }
+
+  return url.toString();
+}
+
 class WidgetErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -270,7 +297,7 @@ export default function RemotePanel({ backendOrigin }) {
   const [lazyAssetOpen, setLazyAssetOpen] = useState(false);
   const [socket, setSocket] = useState("loading remote socket");
   const [portalHost, setPortalHost] = useState(null);
-  const remoteCallbackUrl = `${location.origin}/remote-callback`;
+  const remoteCallbackUrl = remoteOAuthCallbackUrl();
   const remoteOAuthStartUrl = `${backendOrigin}/oauth/start?callback=${encodeURIComponent(remoteCallbackUrl)}`;
   const isRemoteCallback = location.pathname === "/remote-callback";
 

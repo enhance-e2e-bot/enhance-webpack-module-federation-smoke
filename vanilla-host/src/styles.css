@@ -1,0 +1,65 @@
+:root {
+  background: #f3f7ef;
+  color: #172329;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app-shell {
+  display: grid;
+  gap: 16px;
+  margin: 0 auto;
+  max-width: 1120px;
+  padding: 24px;
+}
+
+.vanilla-host-panel,
+.vanilla-host-adapter-panel {
+  background: #fffdf8;
+  border: 2px solid #6d735f;
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.vanilla-host-adapter-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.action {
+  background: #285f63;
+  border: 0;
+  border-radius: 6px;
+  color: white;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.action.secondary {
+  background: #5e6841;
+}
+
+.data-row {
+  background: #eef4f4;
+  border-radius: 6px;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+#mf-vanilla-host-react-remote-mount,
+#mf-vanilla-host-vanilla-remote-mount {
+  display: grid;
+  gap: 12px;
+}

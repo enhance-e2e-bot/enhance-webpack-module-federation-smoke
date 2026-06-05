@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vanilla Module Federation Host Smoke</title>
+    <script>
+      window.__mfCspViolations = [];
+      window.addEventListener("securitypolicyviolation", (event) => {
+        window.__mfCspViolations.push({
+          blockedURI: event.blockedURI,
+          directive: event.effectiveDirective,
+          originalPolicy: event.originalPolicy,
+          violatedDirective: event.violatedDirective,
+        });
+      });
+    </script>
+    <script src="/vanilla-host-runtime-config.js"></script>
+  </head>
+  <body>
+    <div id="root">
+      <main class="app-shell" id="mf-vanilla-host-preboot">
+        <h1 id="mf-vanilla-host-heading">steady vanilla federation host heading 2026-06-05</h1>
+        <p id="mf-vanilla-host-remote-fallback">loading non-react host remote adapter</p>
+      </main>
+    </div>
+  </body>
+</html>

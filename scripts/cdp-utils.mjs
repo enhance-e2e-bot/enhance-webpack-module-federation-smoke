@@ -47,6 +47,7 @@ export const svelteIpv6Url = httpUrlForHost("::1", sveltePort);
 export const svelteRuntimeUrl = svelteRuntimeHost ? httpUrlForHost(svelteRuntimeHost, sveltePort) : svelteLoopbackUrl;
 export const backendUrl = `http://localhost:${backendPort}`;
 export const hostSourceMapSecret = "source-map-only-federation-host-secret-durable";
+export const vanillaHostSourceMapSecret = "source-map-only-federation-vanilla-host-secret-durable";
 export const remoteSourceMapSecret = "source-map-only-federation-remote-secret-durable";
 export const widgetSourceMapSecret = "source-map-only-federation-widget-secret-durable";
 export const vanillaSourceMapSecret = "source-map-only-federation-vanilla-secret-durable";
@@ -112,6 +113,16 @@ export const currentHostCopy = {
   routeAction: "Steady federation lazy route action 2026-06-05",
   rootBackground: "rgb(240, 246, 241)",
   hostPanelBorder: "rgb(111, 75, 66)"
+};
+
+export const currentVanillaHostCopy = {
+  heading: "steady vanilla federation host heading 2026-06-05",
+  action: "Steady vanilla federation host action 2026-06-05",
+  generatedAction: "Steady vanilla federation host generated action 2026-06-05",
+  reactAdapterAction: "Steady vanilla host React adapter action 2026-06-05",
+  vanillaAdapterAction: "Steady vanilla host vanilla adapter action 2026-06-05",
+  rootBackground: "rgb(243, 247, 239)",
+  panelBorder: "rgb(109, 115, 95)"
 };
 
 export const currentRemoteCopy = {
@@ -181,6 +192,16 @@ export const nextHostCopy = {
   routeAction: "Resolved federation lazy route action 2026-06-05",
   rootBackground: "rgb(247, 242, 235)",
   hostPanelBorder: "rgb(69, 94, 101)"
+};
+
+export const nextVanillaHostCopy = {
+  heading: "resolved vanilla federation host heading 2026-06-05",
+  action: "Resolved vanilla federation host action 2026-06-05",
+  generatedAction: "Resolved vanilla federation host generated action 2026-06-05",
+  reactAdapterAction: "Resolved vanilla host React adapter action 2026-06-05",
+  vanillaAdapterAction: "Resolved vanilla host vanilla adapter action 2026-06-05",
+  rootBackground: "rgb(248, 242, 232)",
+  panelBorder: "rgb(92, 96, 122)"
 };
 
 export const nextRemoteCopy = {
@@ -530,6 +551,7 @@ export async function storeSummary(page) {
       asyncRuntimeConfigSecret,
       runtimeConfigFailureSecret,
       hostSourceMapSecret,
+      vanillaHostSourceMapSecret,
       remoteSourceMapSecret,
       widgetSourceMapSecret,
       vanillaSourceMapSecret,

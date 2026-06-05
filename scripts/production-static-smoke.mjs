@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   backendUrl,
   backendPort,
@@ -72,6 +74,11 @@ function entryUrl(origin, aliasPath, cacheSuffix) {
   return `${aliasBaseUrl(origin, aliasPath)}/remoteEntry.js?prod-cache=${productionToken}-${cacheSuffix}`;
 }
 
+function remoteEntryIntegrity(projectName) {
+  const body = readFileSync(new URL(`../${projectName}/dist/remoteEntry.js`, import.meta.url));
+  return `sha384-${createHash("sha384").update(body).digest("base64")}`;
+}
+
 function summarizeNetwork(events) {
   return events
     .filter(
@@ -135,6 +142,13 @@ const entryUrls = {
   vue: entryUrl(vueLoopbackUrl, aliases.vue, "vue"),
   widget: entryUrl(widgetLoopbackUrl, aliases.widget, "widget"),
 };
+const entryIntegrities = {
+  remote: remoteEntryIntegrity("remote"),
+  svelte: remoteEntryIntegrity("svelte"),
+  vanilla: remoteEntryIntegrity("vanilla"),
+  vue: remoteEntryIntegrity("vue"),
+  widget: remoteEntryIntegrity("widget"),
+};
 
 const page = await connectPreview(port);
 await page.send("Network.enable").catch(() => {});
@@ -150,6 +164,11 @@ await page.evaluate(`(() => {
   url.searchParams.set("vanilla", ${JSON.stringify(entryUrls.vanilla)});
   url.searchParams.set("vue", ${JSON.stringify(entryUrls.vue)});
   url.searchParams.set("svelte", ${JSON.stringify(entryUrls.svelte)});
+  url.searchParams.set("remoteIntegrity", ${JSON.stringify(entryIntegrities.remote)});
+  url.searchParams.set("widgetIntegrity", ${JSON.stringify(entryIntegrities.widget)});
+  url.searchParams.set("vanillaIntegrity", ${JSON.stringify(entryIntegrities.vanilla)});
+  url.searchParams.set("vueIntegrity", ${JSON.stringify(entryIntegrities.vue)});
+  url.searchParams.set("svelteIntegrity", ${JSON.stringify(entryIntegrities.svelte)});
   location.href = url.toString();
 })()`);
 
@@ -201,22 +220,30 @@ const runtime = await page.evaluate(`(() => ({
   remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText,
   remoteBackendSocket: document.querySelector("#mf-remote-backend-socket")?.innerText,
   remoteLoads: window.__mfRemoteLoads || [],
+  remoteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.crossOrigin || "",
+  remoteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.integrity || "",
   remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
   rootBackground: getComputedStyle(document.documentElement).backgroundColor,
   sameOriginIframeBackend: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText,
   svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
   svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
   svelteLoads: window.__mfSvelteLoads || [],
+  svelteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.crossOrigin || "",
+  svelteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.integrity || "",
   svelteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.src || "",
   title: document.title,
   url: location.href,
   vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText,
   vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText,
   vanillaLoads: window.__mfVanillaLoads || [],
+  vanillaScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.crossOrigin || "",
+  vanillaScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.integrity || "",
   vanillaScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.src || "",
   vueAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-action")?.innerText,
   vueBackendProfile: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-backend-profile")?.innerText,
   vueLoads: window.__mfVueLoads || [],
+  vueScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.crossOrigin || "",
+  vueScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.integrity || "",
   vueScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.src || "",
   widgetAction: document.querySelector("#mf-widget-action")?.innerText,
   widgetAssetComplete: document.querySelector("#mf-widget-asset")?.complete === true,
@@ -227,6 +254,8 @@ const runtime = await page.evaluate(`(() => ({
   widgetDirectWorkerPolicy: document.querySelector("#mf-widget-direct-worker-policy")?.innerText,
   widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
   widgetLoads: window.__mfWidgetLoads || [],
+  widgetScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.crossOrigin || "",
+  widgetScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.integrity || "",
   widgetScriptSrc: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.src || "",
   widgetShadowAction: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-action")?.innerText,
   widgetShadowBackend: document.querySelector("#mf-widget-shadow-host")?.shadowRoot?.querySelector("#mf-widget-shadow-backend")?.innerText,
@@ -299,17 +328,60 @@ if (
 }
 
 const scriptChecks = [
-  ["remote", runtime.remoteScriptSrc, runtime.remoteLoads, entryUrls.remote],
-  ["widget", runtime.widgetScriptSrc, runtime.widgetLoads, entryUrls.widget],
-  ["vanilla", runtime.vanillaScriptSrc, runtime.vanillaLoads, entryUrls.vanilla],
-  ["vue", runtime.vueScriptSrc, runtime.vueLoads, entryUrls.vue],
-  ["svelte", runtime.svelteScriptSrc, runtime.svelteLoads, entryUrls.svelte],
+  [
+    "remote",
+    runtime.remoteScriptSrc,
+    runtime.remoteScriptIntegrity,
+    runtime.remoteScriptCrossOrigin,
+    runtime.remoteLoads,
+    entryUrls.remote,
+    entryIntegrities.remote,
+  ],
+  [
+    "widget",
+    runtime.widgetScriptSrc,
+    runtime.widgetScriptIntegrity,
+    runtime.widgetScriptCrossOrigin,
+    runtime.widgetLoads,
+    entryUrls.widget,
+    entryIntegrities.widget,
+  ],
+  [
+    "vanilla",
+    runtime.vanillaScriptSrc,
+    runtime.vanillaScriptIntegrity,
+    runtime.vanillaScriptCrossOrigin,
+    runtime.vanillaLoads,
+    entryUrls.vanilla,
+    entryIntegrities.vanilla,
+  ],
+  [
+    "vue",
+    runtime.vueScriptSrc,
+    runtime.vueScriptIntegrity,
+    runtime.vueScriptCrossOrigin,
+    runtime.vueLoads,
+    entryUrls.vue,
+    entryIntegrities.vue,
+  ],
+  [
+    "svelte",
+    runtime.svelteScriptSrc,
+    runtime.svelteScriptIntegrity,
+    runtime.svelteScriptCrossOrigin,
+    runtime.svelteLoads,
+    entryUrls.svelte,
+    entryIntegrities.svelte,
+  ],
 ];
-for (const [name, scriptSrc, loads, expectedUrl] of scriptChecks) {
+for (const [name, scriptSrc, scriptIntegrity, scriptCrossOrigin, loads, expectedUrl, expectedIntegrity] of scriptChecks) {
   if (scriptSrc !== expectedUrl) {
     throw new Error(`${name} production script did not use the alias entry URL: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (!loads.some((load) => load.status === "loaded" && load.url === expectedUrl)) {
+  if (scriptIntegrity !== expectedIntegrity || scriptCrossOrigin !== "anonymous") {
+    throw new Error(`${name} production script did not preserve SRI attributes: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!loads.some((load) => load.status === "loaded" && load.url === expectedUrl && load.integrity === expectedIntegrity)) {
     throw new Error(`${name} production alias load was not recorded: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === expectedUrl)) {
@@ -431,4 +503,4 @@ if (store.leakedSecrets.length > 0 || store.allXml.includes("production-runtime-
 await ensureInspectorOff(page);
 
 page.close();
-console.log(JSON.stringify({ aliasBases, documentCsp, entryUrls, productionToken, runtime }, null, 2));
+console.log(JSON.stringify({ aliasBases, documentCsp, entryIntegrities, entryUrls, productionToken, runtime }, null, 2));

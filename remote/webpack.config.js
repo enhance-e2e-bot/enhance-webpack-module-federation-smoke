@@ -7,6 +7,7 @@ import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendPort = process.env.BACKEND_PORT ?? "8541";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
+let remoteLazyAssetChunkMode = process.env.REMOTE_LAZY_ASSET_CHUNK_MODE === "fail" ? "fail" : "ok";
 const remotePublicPathAlias = process.env.REMOTE_PUBLIC_PATH_ALIAS;
 const remoteExposeMode = process.env.REMOTE_EXPOSE_MODE ?? "normal";
 const strictReact18 = process.env.REMOTE_STRICT_REACT_18 === "1";
@@ -90,6 +91,42 @@ const dynamicWidget = `promise new Promise((resolve, reject) => {
   }).catch(reject);
 })`;
 
+function addRemoteLazyAssetChunkFailureMiddleware({ middlewares }) {
+  middlewares.unshift({
+    middleware(request, response, next) {
+      const requestUrl = new URL(request.url || "/", "http://localhost");
+      if (requestUrl.pathname === "/__mf-control/lazy-asset-chunk") {
+        const mode = requestUrl.searchParams.get("mode");
+        if (mode !== "ok" && mode !== "fail") {
+          response.statusCode = 400;
+          response.setHeader("Cache-Control", "no-store");
+          response.setHeader("Content-Type", "application/json");
+          response.end(JSON.stringify({ error: "mode must be ok or fail", mode: remoteLazyAssetChunkMode }));
+          return;
+        }
+
+        remoteLazyAssetChunkMode = mode;
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify({ mode: remoteLazyAssetChunkMode }));
+        return;
+      }
+
+      if (remoteLazyAssetChunkMode === "fail" && requestUrl.pathname === "/remote-lazy-asset-panel.remote-bundle.js") {
+        response.statusCode = 404;
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Content-Type", "text/plain; charset=utf-8");
+        response.end("remote lazy asset chunk missing");
+        return;
+      }
+
+      next();
+    },
+    name: "remote-lazy-asset-chunk-failure",
+  });
+  return middlewares;
+}
+
 export default {
   mode: "development",
   devtool: "eval-source-map",
@@ -120,7 +157,7 @@ export default {
     setupMiddlewares: (middlewares) =>
       addPublicPathAliasMiddleware({
         aliasPath: remotePublicPathAlias,
-        middlewares,
+        middlewares: addRemoteLazyAssetChunkFailureMiddleware({ middlewares }),
       }),
     static: path.resolve(__dirname, "public"),
   },

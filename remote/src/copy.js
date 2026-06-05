@@ -4,6 +4,8 @@ export const remoteCopy = {
   action: "Precise federation remote action 2026-06-05",
   authAction: "Precise federation remote auth action 2026-06-05",
   authOpen: "Precise federation remote auth open 2026-06-05",
+  captureAuthAction: "Precise federation remote capture auth action 2026-06-05",
+  captureAuthOpen: "Precise federation remote capture auth open 2026-06-05",
   duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
   duplicateSecond: "Precise federation remote duplicate second 2026-06-05",
   dialogAction: "Precise federation remote dialog action 2026-06-05",

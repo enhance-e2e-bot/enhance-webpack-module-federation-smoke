@@ -45,6 +45,10 @@
   padding: 14px;
 }
 
+.remote-capture-auth-menu {
+  border-color: #655489;
+}
+
 .remote-portal-zone {
   bottom: 28px;
   right: 28px;

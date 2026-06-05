@@ -124,6 +124,65 @@ function RemoteClickAwayAuth({ backendOrigin }) {
   );
 }
 
+function RemoteCaptureClickAwayAuth({ backendOrigin }) {
+  const [open, setOpen] = useState(false);
+  const [session, setSession] = useState("remote capture auth panel closed");
+  const openButtonRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    fetch(`${backendOrigin}/api/remote-capture-auth-session`)
+      .then((response) => response.json())
+      .then((payload) => {
+        if (!active) return;
+        setSession(payload.label);
+      });
+
+    function dismissOnOutsidePointer(event) {
+      const target = event.target;
+      if (openButtonRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      window.__mfRemoteCaptureAuthDismissals = (window.__mfRemoteCaptureAuthDismissals || 0) + 1;
+      setOpen(false);
+    }
+
+    document.addEventListener("pointerdown", dismissOnOutsidePointer, { capture: true });
+    return () => {
+      active = false;
+      document.removeEventListener("pointerdown", dismissOnOutsidePointer, { capture: true });
+    };
+  }, [backendOrigin, open]);
+
+  return (
+    <div className="remote-auth-shell">
+      <button
+        className="action secondary"
+        id="mf-remote-capture-auth-open"
+        onClick={() => {
+          window.__mfRemoteCaptureAuthDismissals = window.__mfRemoteCaptureAuthDismissals || 0;
+          setSession("loading remote capture auth session");
+          setOpen(true);
+        }}
+        ref={openButtonRef}
+      >
+        {remoteCopy.captureAuthOpen}
+      </button>
+      {open ? (
+        <section className="remote-auth-menu remote-capture-auth-menu" id="mf-remote-capture-auth-menu" ref={panelRef}>
+          <button className="action" id="mf-remote-capture-auth-action" data-testid="mf-remote-capture-auth-action">
+            {remoteCopy.captureAuthAction}
+          </button>
+          <p className="data-row" id="mf-remote-capture-auth-backend">
+            {session}
+          </p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
@@ -169,6 +228,7 @@ export default function RemotePanel({ backendOrigin }) {
         {remoteCopy.oauthStart}
       </a>
       <RemoteClickAwayAuth backendOrigin={backendOrigin} />
+      <RemoteCaptureClickAwayAuth backendOrigin={backendOrigin} />
       {isRemoteCallback ? <RemoteOAuthCallback /> : null}
       <ul className="action-list">
         <li>

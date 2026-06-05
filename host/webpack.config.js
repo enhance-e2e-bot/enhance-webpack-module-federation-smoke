@@ -207,10 +207,18 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     const remote = config && config.remotes && config.remotes[scope];
     return window[globalName] || params.get(paramName) || (remote && typeof remote.integrity === "string" ? remote.integrity : "") || "";
   }
-  function applyRemoteEntryIntegrity(script, integrity) {
-    if (!integrity) return;
-    script.integrity = integrity;
-    script.crossOrigin = "anonymous";
+  function readRuntimeRemoteCrossOrigin(scope, paramName, globalName) {
+    const config = window.__MF_RUNTIME_CONFIG__;
+    const remote = config && config.remotes && config.remotes[scope];
+    return window[globalName] || params.get(paramName) || (remote && typeof remote.crossOrigin === "string" ? remote.crossOrigin : "") || "";
+  }
+  function expectedRemoteEntryCrossOrigin(integrity, crossOrigin) {
+    return crossOrigin || (integrity ? "anonymous" : "");
+  }
+  function applyRemoteEntryAttributes(script, integrity, crossOrigin) {
+    if (integrity) script.integrity = integrity;
+    const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(integrity, crossOrigin);
+    if (expectedCrossOrigin) script.crossOrigin = expectedCrossOrigin;
   }`;
 const dynamicRemote = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
@@ -218,8 +226,10 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
   Promise.resolve().then(async () => {
   const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_REMOTE_URL__ || params.get("remote") || await readRuntimeRemoteEntry("remoteFederation"), "http://localhost:${remotePort}");
   const remoteEntryIntegrity = readRuntimeRemoteIntegrity("remoteFederation", "remoteIntegrity", "__MF_REMOTE_INTEGRITY__");
+  const remoteEntryCrossOrigin = readRuntimeRemoteCrossOrigin("remoteFederation", "remoteCrossOrigin", "__MF_REMOTE_CROSS_ORIGIN__");
+  const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(remoteEntryIntegrity, remoteEntryCrossOrigin);
   window.__mfRemoteLoads = window.__mfRemoteLoads || [];
-  window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+  window.__mfRemoteLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='remoteFederation'][src='" + remoteEntryUrl + "']");
   function resolveContainer() {
     const container = window.remoteFederation;
@@ -229,7 +239,7 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
       reject(new Error("remote container missing " + remoteEntryUrl));
       return;
     }
-    window.__mfRemoteLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfRemoteLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     resolve({
       get: (request) => container.get(request),
       init: (shareScope) => {
@@ -243,19 +253,23 @@ const dynamicRemote = `promise new Promise((resolve, reject) => {
       reject(new Error("remoteEntry integrity mismatch " + remoteEntryUrl));
       return;
     }
+    if (expectedCrossOrigin && existing.crossOrigin !== expectedCrossOrigin) {
+      reject(new Error("remoteEntry crossOrigin mismatch " + remoteEntryUrl));
+      return;
+    }
     existing.addEventListener("load", resolveContainer, { once: true });
     existing.addEventListener("error", () => reject(new Error("remoteEntry load failed " + remoteEntryUrl)), { once: true });
     if (window.remoteFederation) resolveContainer();
     return;
   }
   const script = document.createElement("script");
-  applyRemoteEntryIntegrity(script, remoteEntryIntegrity);
+  applyRemoteEntryAttributes(script, remoteEntryIntegrity, remoteEntryCrossOrigin);
   script.async = true;
   script.src = remoteEntryUrl;
   script.dataset.dynamicFederationRemote = "remoteFederation";
   script.onload = resolveContainer;
   script.onerror = () => {
-    window.__mfRemoteLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfRemoteLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     reject(new Error("remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
@@ -267,8 +281,10 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
   Promise.resolve().then(async () => {
   const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VANILLA_URL__ || params.get("vanilla") || await readRuntimeRemoteEntry("vanillaFederation"), "http://localhost:${vanillaPort}${vanillaPathPrefix}");
   const remoteEntryIntegrity = readRuntimeRemoteIntegrity("vanillaFederation", "vanillaIntegrity", "__MF_VANILLA_INTEGRITY__");
+  const remoteEntryCrossOrigin = readRuntimeRemoteCrossOrigin("vanillaFederation", "vanillaCrossOrigin", "__MF_VANILLA_CROSS_ORIGIN__");
+  const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(remoteEntryIntegrity, remoteEntryCrossOrigin);
   window.__mfVanillaLoads = window.__mfVanillaLoads || [];
-  window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+  window.__mfVanillaLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vanillaFederation'][src='" + remoteEntryUrl + "']");
   function resolveContainer() {
     const container = window.vanillaFederation;
@@ -277,7 +293,7 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
       reject(new Error("vanilla container missing " + remoteEntryUrl));
       return;
     }
-    window.__mfVanillaLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfVanillaLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     resolve({
       get: (request) => container.get(request),
       init: (shareScope) => {
@@ -291,19 +307,23 @@ const dynamicVanilla = `promise new Promise((resolve, reject) => {
       reject(new Error("vanilla remoteEntry integrity mismatch " + remoteEntryUrl));
       return;
     }
+    if (expectedCrossOrigin && existing.crossOrigin !== expectedCrossOrigin) {
+      reject(new Error("vanilla remoteEntry crossOrigin mismatch " + remoteEntryUrl));
+      return;
+    }
     existing.addEventListener("load", resolveContainer, { once: true });
     existing.addEventListener("error", () => reject(new Error("vanilla remoteEntry load failed " + remoteEntryUrl)), { once: true });
     if (window.vanillaFederation) resolveContainer();
     return;
   }
   const script = document.createElement("script");
-  applyRemoteEntryIntegrity(script, remoteEntryIntegrity);
+  applyRemoteEntryAttributes(script, remoteEntryIntegrity, remoteEntryCrossOrigin);
   script.async = true;
   script.src = remoteEntryUrl;
   script.dataset.dynamicFederationRemote = "vanillaFederation";
   script.onload = resolveContainer;
   script.onerror = () => {
-    window.__mfVanillaLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfVanillaLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     reject(new Error("vanilla remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
@@ -315,8 +335,10 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
   Promise.resolve().then(async () => {
   const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_VUE_URL__ || params.get("vue") || await readRuntimeRemoteEntry("vueFederation"), "http://localhost:${vuePort}");
   const remoteEntryIntegrity = readRuntimeRemoteIntegrity("vueFederation", "vueIntegrity", "__MF_VUE_INTEGRITY__");
+  const remoteEntryCrossOrigin = readRuntimeRemoteCrossOrigin("vueFederation", "vueCrossOrigin", "__MF_VUE_CROSS_ORIGIN__");
+  const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(remoteEntryIntegrity, remoteEntryCrossOrigin);
   window.__mfVueLoads = window.__mfVueLoads || [];
-  window.__mfVueLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+  window.__mfVueLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='vueFederation'][src='" + remoteEntryUrl + "']");
   function resolveContainer() {
     const container = window.vueFederation;
@@ -325,7 +347,7 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
       reject(new Error("vue container missing " + remoteEntryUrl));
       return;
     }
-    window.__mfVueLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfVueLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     resolve({
       get: (request) => container.get(request),
       init: (shareScope) => {
@@ -339,19 +361,23 @@ const dynamicVue = `promise new Promise((resolve, reject) => {
       reject(new Error("vue remoteEntry integrity mismatch " + remoteEntryUrl));
       return;
     }
+    if (expectedCrossOrigin && existing.crossOrigin !== expectedCrossOrigin) {
+      reject(new Error("vue remoteEntry crossOrigin mismatch " + remoteEntryUrl));
+      return;
+    }
     existing.addEventListener("load", resolveContainer, { once: true });
     existing.addEventListener("error", () => reject(new Error("vue remoteEntry load failed " + remoteEntryUrl)), { once: true });
     if (window.vueFederation) resolveContainer();
     return;
   }
   const script = document.createElement("script");
-  applyRemoteEntryIntegrity(script, remoteEntryIntegrity);
+  applyRemoteEntryAttributes(script, remoteEntryIntegrity, remoteEntryCrossOrigin);
   script.async = true;
   script.src = remoteEntryUrl;
   script.dataset.dynamicFederationRemote = "vueFederation";
   script.onload = resolveContainer;
   script.onerror = () => {
-    window.__mfVueLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfVueLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     reject(new Error("vue remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);
@@ -363,8 +389,10 @@ const dynamicSvelte = `promise new Promise((resolve, reject) => {
   Promise.resolve().then(async () => {
   const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_SVELTE_URL__ || params.get("svelte") || await readRuntimeRemoteEntry("svelteFederation"), "http://localhost:${sveltePort}");
   const remoteEntryIntegrity = readRuntimeRemoteIntegrity("svelteFederation", "svelteIntegrity", "__MF_SVELTE_INTEGRITY__");
+  const remoteEntryCrossOrigin = readRuntimeRemoteCrossOrigin("svelteFederation", "svelteCrossOrigin", "__MF_SVELTE_CROSS_ORIGIN__");
+  const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(remoteEntryIntegrity, remoteEntryCrossOrigin);
   window.__mfSvelteLoads = window.__mfSvelteLoads || [];
-  window.__mfSvelteLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+  window.__mfSvelteLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='svelteFederation'][src='" + remoteEntryUrl + "']");
   function resolveContainer() {
     const container = window.svelteFederation;
@@ -373,7 +401,7 @@ const dynamicSvelte = `promise new Promise((resolve, reject) => {
       reject(new Error("svelte container missing " + remoteEntryUrl));
       return;
     }
-    window.__mfSvelteLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfSvelteLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     resolve({
       get: (request) => container.get(request),
       init: (shareScope) => {
@@ -387,19 +415,23 @@ const dynamicSvelte = `promise new Promise((resolve, reject) => {
       reject(new Error("svelte remoteEntry integrity mismatch " + remoteEntryUrl));
       return;
     }
+    if (expectedCrossOrigin && existing.crossOrigin !== expectedCrossOrigin) {
+      reject(new Error("svelte remoteEntry crossOrigin mismatch " + remoteEntryUrl));
+      return;
+    }
     existing.addEventListener("load", resolveContainer, { once: true });
     existing.addEventListener("error", () => reject(new Error("svelte remoteEntry load failed " + remoteEntryUrl)), { once: true });
     if (window.svelteFederation) resolveContainer();
     return;
   }
   const script = document.createElement("script");
-  applyRemoteEntryIntegrity(script, remoteEntryIntegrity);
+  applyRemoteEntryAttributes(script, remoteEntryIntegrity, remoteEntryCrossOrigin);
   script.async = true;
   script.src = remoteEntryUrl;
   script.dataset.dynamicFederationRemote = "svelteFederation";
   script.onload = resolveContainer;
   script.onerror = () => {
-    window.__mfSvelteLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfSvelteLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     reject(new Error("svelte remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);

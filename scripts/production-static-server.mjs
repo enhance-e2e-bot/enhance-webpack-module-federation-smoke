@@ -13,6 +13,8 @@ const vuePort = Number(process.env.VUE_PORT ?? "4581");
 const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 const productionStaticCacheMode = process.env.PRODUCTION_STATIC_CACHE_MODE ?? "no-store";
+const credentialCookieName = "mf_remote_entry_auth";
+const credentialCookieValue = "mf-entry-credential-cookie-secret";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const aliases = {
   remote: normalizePathPrefix(process.env.REMOTE_PUBLIC_PATH_ALIAS ?? "/cdn/remote-mf"),
@@ -91,6 +93,7 @@ const bundleMarkers = {
   widget: ".widget-bundle.js",
 };
 const revalidationEvents = [];
+const credentialEvents = [];
 
 function hostCsp() {
   const hostOrigins = loopbackOrigins("http", hostPort);
@@ -129,6 +132,16 @@ function staticHeaders({ csp = "", cors = false } = {}) {
       : {}),
     "Cache-Control": "no-store",
     ...(csp ? { "Content-Security-Policy": csp } : {}),
+  };
+}
+
+function credentialCorsHeaders(request) {
+  return {
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Origin": request.headers.get("Origin") || originFor("http", "localhost", hostPort),
+    Vary: "Origin",
   };
 }
 
@@ -203,6 +216,31 @@ function responseForFile({
     "Cache-Control": cacheControlForFile({ cacheMode, filePath }),
     "Content-Type": contentType(filePath),
   };
+  const credentialRequired =
+    remoteName && path.basename(filePath) === "remoteEntry.js" && requestUrl?.searchParams.get("mf-credentials") === "required";
+  if (credentialRequired) {
+    Object.assign(responseHeaders, credentialCorsHeaders(request));
+    const cookie = request?.headers.get("Cookie") || "";
+    const cookieMatched = cookie
+      .split(";")
+      .map((value) => value.trim())
+      .includes(`${credentialCookieName}=${credentialCookieValue}`);
+    credentialEvents.push({
+      cookieMatched,
+      origin: request?.headers.get("Origin") || "",
+      pathname: mappedPathname,
+      remoteName,
+      serverName,
+      status: cookieMatched ? 200 : 403,
+      url: requestUrl?.toString() || "",
+    });
+    if (!cookieMatched) {
+      return new Response("Forbidden", {
+        headers: responseHeaders,
+        status: 403,
+      });
+    }
+  }
   const revalidating = cacheMode === "revalidate" && /\.(css|js|svg)$/.test(filePath);
   let body = readFileSync(filePath);
   if (remoteName && path.basename(filePath) === "remoteEntry.js" && requestUrl?.searchParams.get("mf-entry") === "stale") {
@@ -300,6 +338,14 @@ function createHostServer() {
           },
         });
       }
+      if (url.pathname === "/__mf-credential-summary") {
+        return new Response(JSON.stringify({ events: credentialEvents }, null, 2), {
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+          },
+        });
+      }
       return responseForFile({ headers, pathname: url.pathname, request, requestUrl: url, root, serverName: "host", spaFallback: true });
     },
     hostname: "127.0.0.1",
@@ -319,6 +365,17 @@ function createRemoteServer({ aliasPaths = [], name, port }) {
   return Bun.serve({
     fetch(request) {
       const url = new URL(request.url);
+      if (url.pathname === "/__mf-credential-cookie") {
+        if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: credentialCorsHeaders(request) });
+        return new Response(JSON.stringify({ ok: true, remoteName: name }), {
+          headers: {
+            ...credentialCorsHeaders(request),
+            "Cache-Control": "no-store",
+            "Content-Type": "application/json",
+            "Set-Cookie": `${credentialCookieName}=${credentialCookieValue}; Path=/; SameSite=Lax`,
+          },
+        });
+      }
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
       return responseForFile({
         aliasPaths,

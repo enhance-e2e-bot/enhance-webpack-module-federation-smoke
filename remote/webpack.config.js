@@ -56,10 +56,18 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     const remote = config && config.remotes && config.remotes[scope];
     return window[globalName] || params.get(paramName) || (remote && typeof remote.integrity === "string" ? remote.integrity : "") || "";
   }
-  function applyRemoteEntryIntegrity(script, integrity) {
-    if (!integrity) return;
-    script.integrity = integrity;
-    script.crossOrigin = "anonymous";
+  function readRuntimeRemoteCrossOrigin(scope, paramName, globalName) {
+    const config = window.__MF_RUNTIME_CONFIG__;
+    const remote = config && config.remotes && config.remotes[scope];
+    return window[globalName] || params.get(paramName) || (remote && typeof remote.crossOrigin === "string" ? remote.crossOrigin : "") || "";
+  }
+  function expectedRemoteEntryCrossOrigin(integrity, crossOrigin) {
+    return crossOrigin || (integrity ? "anonymous" : "");
+  }
+  function applyRemoteEntryAttributes(script, integrity, crossOrigin) {
+    if (integrity) script.integrity = integrity;
+    const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(integrity, crossOrigin);
+    if (expectedCrossOrigin) script.crossOrigin = expectedCrossOrigin;
   }`;
 const dynamicWidget = `promise new Promise((resolve, reject) => {
   const params = new URLSearchParams(window.location.search);
@@ -67,8 +75,10 @@ const dynamicWidget = `promise new Promise((resolve, reject) => {
   Promise.resolve().then(async () => {
   const remoteEntryUrl = resolveDynamicRemoteEntryUrl(window.__MF_WIDGET_URL__ || params.get("widget") || await readRuntimeRemoteEntry("widgetFederation"), "http://localhost:${widgetPort}");
   const remoteEntryIntegrity = readRuntimeRemoteIntegrity("widgetFederation", "widgetIntegrity", "__MF_WIDGET_INTEGRITY__");
+  const remoteEntryCrossOrigin = readRuntimeRemoteCrossOrigin("widgetFederation", "widgetCrossOrigin", "__MF_WIDGET_CROSS_ORIGIN__");
+  const expectedCrossOrigin = expectedRemoteEntryCrossOrigin(remoteEntryIntegrity, remoteEntryCrossOrigin);
   window.__mfWidgetLoads = window.__mfWidgetLoads || [];
-  window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+  window.__mfWidgetLoads.push({ status: "loading", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
   const existing = document.querySelector("script[data-dynamic-federation-remote='widgetFederation'][src='" + remoteEntryUrl + "']");
   function resolveContainer() {
     const container = window.widgetFederation;
@@ -77,7 +87,7 @@ const dynamicWidget = `promise new Promise((resolve, reject) => {
       reject(new Error("widget container missing " + remoteEntryUrl));
       return;
     }
-    window.__mfWidgetLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfWidgetLoads.push({ status: "loaded", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     resolve({
       get: (request) => container.get(request),
       init: (shareScope) => {
@@ -91,19 +101,23 @@ const dynamicWidget = `promise new Promise((resolve, reject) => {
       reject(new Error("widget remoteEntry integrity mismatch " + remoteEntryUrl));
       return;
     }
+    if (expectedCrossOrigin && existing.crossOrigin !== expectedCrossOrigin) {
+      reject(new Error("widget remoteEntry crossOrigin mismatch " + remoteEntryUrl));
+      return;
+    }
     existing.addEventListener("load", resolveContainer, { once: true });
     existing.addEventListener("error", () => reject(new Error("widget remoteEntry load failed " + remoteEntryUrl)), { once: true });
     if (window.widgetFederation) resolveContainer();
     return;
   }
   const script = document.createElement("script");
-  applyRemoteEntryIntegrity(script, remoteEntryIntegrity);
+  applyRemoteEntryAttributes(script, remoteEntryIntegrity, remoteEntryCrossOrigin);
   script.async = true;
   script.src = remoteEntryUrl;
   script.dataset.dynamicFederationRemote = "widgetFederation";
   script.onload = resolveContainer;
   script.onerror = () => {
-    window.__mfWidgetLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, at: Date.now() });
+    window.__mfWidgetLoads.push({ status: "error", url: remoteEntryUrl, integrity: remoteEntryIntegrity, crossOrigin: expectedCrossOrigin, at: Date.now() });
     reject(new Error("widget remoteEntry load failed " + remoteEntryUrl));
   };
   document.head.appendChild(script);

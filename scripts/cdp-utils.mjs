@@ -131,6 +131,8 @@ export const currentRemoteCopy = {
   duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
   duplicateSecond: "Precise federation remote duplicate second 2026-06-05",
   dialogAction: "Precise federation remote dialog action 2026-06-05",
+  oauthAction: "Precise federation remote OAuth action 2026-06-05",
+  oauthStart: "Precise federation remote OAuth start 2026-06-05",
   popoverAction: "Precise federation remote popover action 2026-06-05",
   portalAction: "Precise federation remote portal action 2026-06-05",
   remotePanelBorder: "rgb(123, 83, 91)"
@@ -210,6 +212,8 @@ export const nextRemoteCopy = {
   duplicateFirst: "Resolved federation remote duplicate first 2026-06-05",
   duplicateSecond: "Resolved federation remote duplicate second 2026-06-05",
   dialogAction: "Resolved federation remote dialog action 2026-06-05",
+  oauthAction: "Resolved federation remote OAuth action 2026-06-05",
+  oauthStart: "Resolved federation remote OAuth start 2026-06-05",
   popoverAction: "Resolved federation remote popover action 2026-06-05",
   portalAction: "Resolved federation remote portal action 2026-06-05",
   remotePanelBorder: "rgb(67, 86, 128)"

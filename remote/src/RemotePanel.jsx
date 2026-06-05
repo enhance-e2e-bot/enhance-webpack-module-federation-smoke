@@ -5,6 +5,13 @@ import "./styles.css";
 
 const WidgetBadge = lazy(() => import("widgetFederation/WidgetBadge"));
 
+function maskEntries(params) {
+  const sensitive = /^(code|client_secret|access_token)$/i;
+  return Array.from(params.entries())
+    .map(([key, value]) => `${key}=${sensitive.test(key) ? "[redacted]" : value}`)
+    .join("&");
+}
+
 class WidgetErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -38,11 +45,34 @@ class WidgetErrorBoundary extends React.Component {
   }
 }
 
+function RemoteOAuthCallback() {
+  const query = maskEntries(new URLSearchParams(location.search));
+  const hash = maskEntries(new URLSearchParams(location.hash.slice(1)));
+
+  return (
+    <section className="remote-oauth-panel" id="mf-remote-oauth-panel">
+      <h3>Remote OAuth callback</h3>
+      <p className="data-row" id="mf-remote-oauth-query">
+        {query}
+      </p>
+      <p className="data-row" id="mf-remote-oauth-hash">
+        {hash}
+      </p>
+      <button className="action" id="mf-remote-oauth-action" data-testid="mf-remote-oauth-action">
+        {remoteCopy.oauthAction}
+      </button>
+    </section>
+  );
+}
+
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
   const [socket, setSocket] = useState("loading remote socket");
   const [portalHost, setPortalHost] = useState(null);
+  const remoteCallbackUrl = `${location.origin}/remote-callback`;
+  const remoteOAuthStartUrl = `${backendOrigin}/oauth/start?callback=${encodeURIComponent(remoteCallbackUrl)}`;
+  const isRemoteCallback = location.pathname === "/remote-callback";
 
   useEffect(() => {
     let active = true;
@@ -76,6 +106,10 @@ export default function RemotePanel({ backendOrigin }) {
       <button className="action" id="mf-remote-action" data-testid="mf-remote-action">
         {remoteCopy.action}
       </button>
+      <a className="action secondary action-link" href={remoteOAuthStartUrl} id="mf-remote-oauth-start">
+        {remoteCopy.oauthStart}
+      </a>
+      {isRemoteCallback ? <RemoteOAuthCallback /> : null}
       <ul className="action-list">
         <li>
           <button className="action mf-remote-duplicate-action" data-testid="mf-remote-duplicate-action">

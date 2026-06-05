@@ -58,6 +58,7 @@ export const backendHostSecret = `backend-secret-federation-host-${backendPort}`
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendRemoteAuthSecret = `backend-secret-federation-remote-auth-${backendPort}`;
 export const backendRemoteCaptureAuthSecret = `backend-secret-federation-remote-capture-auth-${backendPort}`;
+export const backendRemoteLazyAssetSecret = `backend-secret-federation-remote-lazy-asset-${backendPort}`;
 export const backendProviderFrameSecret = `backend-secret-federation-provider-frame-${backendPort}`;
 export const backendProviderPopupSecret = `backend-secret-federation-provider-popup-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
@@ -140,6 +141,12 @@ export const currentRemoteCopy = {
   duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
   duplicateSecond: "Precise federation remote duplicate second 2026-06-05",
   dialogAction: "Precise federation remote dialog action 2026-06-05",
+  lazyAssetAction: "Precise federation remote lazy asset action 2026-06-05",
+  lazyAssetAlt: "Remote federation lazy asset",
+  lazyAssetBackend: "real backend federation remote lazy asset",
+  lazyAssetCaption: "remote lazy asset loaded from federation remote",
+  lazyAssetLoad: "Load remote lazy asset",
+  lazyAssetPanelBorder: "rgb(106, 121, 80)",
   oauthAction: "Precise federation remote OAuth action 2026-06-05",
   oauthStart: "Precise federation remote OAuth start 2026-06-05",
   popoverAction: "Precise federation remote popover action 2026-06-05",
@@ -231,6 +238,12 @@ export const nextRemoteCopy = {
   duplicateFirst: "Resolved federation remote duplicate first 2026-06-05",
   duplicateSecond: "Resolved federation remote duplicate second 2026-06-05",
   dialogAction: "Resolved federation remote dialog action 2026-06-05",
+  lazyAssetAction: "Resolved federation remote lazy asset action 2026-06-05",
+  lazyAssetAlt: "Remote federation lazy asset",
+  lazyAssetBackend: "real backend federation remote lazy asset",
+  lazyAssetCaption: "resolved remote lazy asset loaded from federation remote",
+  lazyAssetLoad: "Load remote lazy asset",
+  lazyAssetPanelBorder: "rgb(89, 109, 129)",
   oauthAction: "Resolved federation remote OAuth action 2026-06-05",
   oauthStart: "Resolved federation remote OAuth start 2026-06-05",
   popoverAction: "Resolved federation remote popover action 2026-06-05",
@@ -567,6 +580,7 @@ export async function storeSummary(page) {
       backendRemoteSecret,
       backendRemoteAuthSecret,
       backendRemoteCaptureAuthSecret,
+      backendRemoteLazyAssetSecret,
       backendProviderFrameSecret,
       backendProviderPopupSecret,
       backendWidgetSecret,

@@ -99,6 +99,14 @@ const server = Bun.serve({
       });
     }
 
+    if (url.pathname === "/api/remote-lazy-asset") {
+      return json(request, {
+        label: "real backend federation remote lazy asset",
+        detail: "real backend federation remote lazy asset detail",
+        secret: secret("backend-secret-federation-remote-lazy-asset"),
+      });
+    }
+
     if (url.pathname === "/api/widget-profile") {
       return json(request, {
         label: "real backend federation widget profile",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="remote lazy federation asset">
+  <rect width="96" height="96" rx="14" fill="#f4f8f1" />
+  <path d="M20 28h56v40H20z" fill="#5b6f8f" />
+  <path d="M28 36h40v8H28zM28 52h24v8H28z" fill="#f8fafc" />
+  <circle cx="68" cy="58" r="8" fill="#b56d4f" />
+</svg>

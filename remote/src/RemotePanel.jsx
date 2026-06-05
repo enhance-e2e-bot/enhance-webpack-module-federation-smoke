@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { remoteCopy } from "./copy";
 import "./styles.css";
 
+const RemoteLazyAssetPanel = lazy(() => import(/* webpackChunkName: "remote-lazy-asset-panel" */ "./RemoteLazyAssetPanel"));
 const WidgetBadge = lazy(() => import("widgetFederation/WidgetBadge"));
 
 function maskEntries(params) {
@@ -248,6 +249,7 @@ function RemoteProviderAuth({ backendOrigin }) {
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
+  const [lazyAssetOpen, setLazyAssetOpen] = useState(false);
   const [socket, setSocket] = useState("loading remote socket");
   const [portalHost, setPortalHost] = useState(null);
   const remoteCallbackUrl = `${location.origin}/remote-callback`;
@@ -292,6 +294,14 @@ export default function RemotePanel({ backendOrigin }) {
       <RemoteClickAwayAuth backendOrigin={backendOrigin} />
       <RemoteCaptureClickAwayAuth backendOrigin={backendOrigin} />
       <RemoteProviderAuth backendOrigin={backendOrigin} />
+      <button className="action secondary" id="mf-remote-lazy-asset-load" onClick={() => setLazyAssetOpen(true)}>
+        {remoteCopy.lazyAssetLoad}
+      </button>
+      {lazyAssetOpen ? (
+        <Suspense fallback={<p id="mf-remote-lazy-asset-fallback">loading remote lazy asset</p>}>
+          <RemoteLazyAssetPanel backendOrigin={backendOrigin} />
+        </Suspense>
+      ) : null}
       {isRemoteCallback ? <RemoteOAuthCallback /> : null}
       <ul className="action-list">
         <li>

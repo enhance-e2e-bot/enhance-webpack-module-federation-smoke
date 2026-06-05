@@ -95,6 +95,8 @@ export default {
   devtool: "eval-source-map",
   entry: "./remote/src/index.jsx",
   output: {
+    assetModuleFilename: "assets/[name][ext]",
+    chunkFilename: "[name].remote-bundle.js",
     clean: true,
     filename: "remote-bundle.js",
     path: path.resolve(__dirname, "dist"),
@@ -133,6 +135,7 @@ export default {
         },
       },
       { test: /\.css$/, use: ["style-loader", "css-loader"] },
+      { test: /\.svg$/, type: "asset/resource" },
     ],
   },
   plugins: [

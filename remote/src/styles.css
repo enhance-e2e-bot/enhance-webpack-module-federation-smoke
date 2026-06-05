@@ -65,6 +65,28 @@
   width: 100%;
 }
 
+.remote-lazy-asset-panel {
+  border: 2px solid #6a7950;
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.remote-lazy-asset-frame {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+
+#mf-remote-lazy-asset-image {
+  background: #f8fafc;
+  border: 1px solid #ccd5df;
+  border-radius: 6px;
+  display: block;
+}
+
 .remote-portal-zone {
   bottom: 28px;
   right: 28px;

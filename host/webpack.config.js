@@ -398,29 +398,31 @@ function installOriginCheckedAppSocket(devServer) {
       return;
     }
 
+    socket.on("error", (error) => {
+      if (error.code === "EPIPE" || error.code === "ECONNRESET") return;
+      throw error;
+    });
+
     const accept = crypto
       .createHash("sha1")
       .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
       .digest("base64");
-    socket.write(
-      [
-        "HTTP/1.1 101 Switching Protocols",
-        "Upgrade: websocket",
-        "Connection: Upgrade",
-        `Sec-WebSocket-Accept: ${accept}`,
-        "",
-        "",
-      ].join("\r\n")
+    const upgradeResponse = [
+      "HTTP/1.1 101 Switching Protocols",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Accept: ${accept}`,
+      "",
+      "",
+    ].join("\r\n");
+    const firstFrame = websocketFrame(
+      JSON.stringify({
+        message: "real host same-origin /ws app socket",
+        origin: request.headers.origin,
+        path: url.pathname,
+      })
     );
-    socket.write(
-      websocketFrame(
-        JSON.stringify({
-          message: "real host same-origin /ws app socket",
-          origin: request.headers.origin,
-          path: url.pathname,
-        })
-      )
-    );
+    socket.write(Buffer.concat([Buffer.from(upgradeResponse), firstFrame]));
   });
 }
 

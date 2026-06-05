@@ -1,13 +1,33 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import widgetAssetUrl from "./widget-badge.svg";
-import { widgetCopy } from "./copy";
+import { widgetCopy } from "./copy.js";
 import "./styles.css";
 
 const directWorkerBlockedPolicy = "direct remote worker blocked by browser policy";
 const directWorkerConstructedPolicy = "direct remote worker constructed from widget remote";
 const directWorkerScriptFetched = "direct worker script fetched from widget remote";
 const shadowBackendLoading = "loading widget shadow backend";
+let widgetHmrVersion = 0;
+const widgetHmrListeners = new Set();
+
+function emitWidgetHmrUpdate() {
+  widgetHmrVersion += 1;
+  for (const listener of widgetHmrListeners) {
+    listener(widgetHmrVersion);
+  }
+}
+
+function useWidgetHmrUpdate() {
+  const [, setVersion] = useState(widgetHmrVersion);
+
+  useEffect(() => {
+    widgetHmrListeners.add(setVersion);
+    return () => {
+      widgetHmrListeners.delete(setVersion);
+    };
+  }, []);
+}
 
 class FederationWidgetShadowCard extends HTMLElement {
   static get observedAttributes() {
@@ -100,6 +120,8 @@ self.onmessage = async (event) => {
 }
 
 export default function WidgetBadge({ backendOrigin }) {
+  useWidgetHmrUpdate();
+
   const [profile, setProfile] = useState("loading widget profile");
   const [detail, setDetail] = useState("loading widget detail");
   const [socket, setSocket] = useState("loading widget socket");
@@ -140,7 +162,7 @@ export default function WidgetBadge({ backendOrigin }) {
     let blobWorker = null;
     let blobWorkerUrl = null;
 
-    import("./widget-lazy-metric").then(({ widgetMetric }) => {
+    import("./widget-lazy-metric.js").then(({ widgetMetric }) => {
       if (active) setLazyMetric(widgetMetric());
     });
 
@@ -243,4 +265,8 @@ export default function WidgetBadge({ backendOrigin }) {
         : null}
     </section>
   );
+}
+
+if (module.hot) {
+  module.hot.accept(["./copy.js", "./styles.css", "./widget-lazy-metric.js"], emitWidgetHmrUpdate);
 }

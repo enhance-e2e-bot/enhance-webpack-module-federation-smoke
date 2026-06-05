@@ -90,6 +90,7 @@ const bundleMarkers = {
   vue: ".vue-bundle.js",
   widget: ".widget-bundle.js",
 };
+const revalidationEvents = [];
 
 function hostCsp() {
   const hostOrigins = loopbackOrigins("http", hostPort);
@@ -145,7 +146,14 @@ function cacheControlForFile({ cacheMode, filePath }) {
   if (cacheMode === "long-cache" && /\.(css|js|svg)$/.test(filePath)) {
     return "public, max-age=31536000, immutable";
   }
+  if (cacheMode === "revalidate" && /\.(css|js|svg)$/.test(filePath)) {
+    return "public, no-cache, must-revalidate";
+  }
   return "no-store";
+}
+
+function quotedEtag(body) {
+  return `"mf-${createHash("sha256").update(body).digest("base64").replace(/[+/=]/g, "")}"`;
 }
 
 function staleRemoteEntryBody({ filePath, name }) {
@@ -167,7 +175,18 @@ function mapAlias(pathname, aliasPaths) {
   return pathname;
 }
 
-function responseForFile({ aliasPaths = [], cacheMode = "no-store", headers = {}, pathname, remoteName = "", requestUrl, root, spaFallback = false }) {
+function responseForFile({
+  aliasPaths = [],
+  cacheMode = "no-store",
+  headers = {},
+  pathname,
+  remoteName = "",
+  request,
+  requestUrl,
+  root,
+  serverName = "",
+  spaFallback = false,
+}) {
   const mappedPathname = mapAlias(pathname, aliasPaths);
   const normalized = path.normalize(decodeURIComponent(mappedPathname)).replace(/^(\.\.(\/|\\|$))+/, "");
   const relative = normalized.replace(/^\/+/, "") || "index.html";
@@ -184,16 +203,48 @@ function responseForFile({ aliasPaths = [], cacheMode = "no-store", headers = {}
     "Cache-Control": cacheControlForFile({ cacheMode, filePath }),
     "Content-Type": contentType(filePath),
   };
+  const revalidating = cacheMode === "revalidate" && /\.(css|js|svg)$/.test(filePath);
+  let body = readFileSync(filePath);
   if (remoteName && path.basename(filePath) === "remoteEntry.js" && requestUrl?.searchParams.get("mf-entry") === "stale") {
-    return new Response(staleRemoteEntryBody({ filePath, name: remoteName }), {
-      headers: {
-        ...responseHeaders,
-        "X-Enhance-MF-Stale-Entry": remoteName,
-      },
-    });
+    body = staleRemoteEntryBody({ filePath, name: remoteName });
+    responseHeaders["X-Enhance-MF-Stale-Entry"] = remoteName;
   }
 
-  return new Response(Bun.file(filePath), {
+  if (revalidating) {
+    const etag = quotedEtag(body);
+    const requestCacheControl = request?.headers.get("Cache-Control") || "";
+    const requestPragma = request?.headers.get("Pragma") || "";
+    const ifNoneMatch = request?.headers.get("If-None-Match") || "";
+    const lastModified = statSync(filePath).mtime.toUTCString();
+    const ifModifiedSince = request?.headers.get("If-Modified-Since") || "";
+    const etagMatched = ifNoneMatch.split(",").map((value) => value.trim()).includes(etag);
+    const modifiedSinceMatched = Boolean(ifModifiedSince && Date.parse(ifModifiedSince) >= Date.parse(lastModified));
+    const notModified = etagMatched || modifiedSinceMatched;
+    responseHeaders.ETag = etag;
+    responseHeaders["Last-Modified"] = lastModified;
+    revalidationEvents.push({
+      cacheControl: responseHeaders["Cache-Control"],
+      etag,
+      ifModifiedSince,
+      ifNoneMatch,
+      lastModified,
+      pathname: mappedPathname,
+      requestCacheControl,
+      requestPragma,
+      remoteName,
+      serverName,
+      status: notModified ? 304 : 200,
+      url: requestUrl?.toString() || "",
+    });
+    if (notModified) {
+      return new Response(null, {
+        headers: responseHeaders,
+        status: 304,
+      });
+    }
+  }
+
+  return new Response(body, {
     headers: {
       ...responseHeaders,
     },
@@ -241,7 +292,15 @@ function createHostServer() {
           },
         });
       }
-      return responseForFile({ headers, pathname: url.pathname, requestUrl: url, root, spaFallback: true });
+      if (url.pathname === "/__mf-revalidation-summary") {
+        return new Response(JSON.stringify({ events: revalidationEvents }, null, 2), {
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+          },
+        });
+      }
+      return responseForFile({ headers, pathname: url.pathname, request, requestUrl: url, root, serverName: "host", spaFallback: true });
     },
     hostname: "127.0.0.1",
     port: hostPort,
@@ -267,8 +326,10 @@ function createRemoteServer({ aliasPaths = [], name, port }) {
         headers,
         pathname: url.pathname,
         remoteName: name,
+        request,
         requestUrl: url,
         root,
+        serverName: name,
       });
     },
     hostname: "127.0.0.1",

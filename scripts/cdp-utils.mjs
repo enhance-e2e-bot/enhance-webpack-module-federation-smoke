@@ -58,6 +58,8 @@ export const backendHostSecret = `backend-secret-federation-host-${backendPort}`
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
 export const backendRemoteAuthSecret = `backend-secret-federation-remote-auth-${backendPort}`;
 export const backendRemoteCaptureAuthSecret = `backend-secret-federation-remote-capture-auth-${backendPort}`;
+export const backendProviderFrameSecret = `backend-secret-federation-provider-frame-${backendPort}`;
+export const backendProviderPopupSecret = `backend-secret-federation-provider-popup-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
 export const backendWidgetWorkerSecret = `backend-secret-federation-widget-worker-${backendPort}`;
 export const backendWidgetShadowSecret = `backend-secret-federation-widget-shadow-${backendPort}`;
@@ -72,6 +74,7 @@ export const backendFormSecret = `backend-secret-federation-form-${backendPort}`
 export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
+export const providerFrameClientSecret = `federation-provider-frame-client-secret-${backendPort}`;
 export const runtimeConfigSecret = "runtime-config-secret-federation-durable";
 export const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable";
 export const runtimeConfigFailureSecret = "runtime-config-failure-secret-federation-durable";
@@ -141,6 +144,10 @@ export const currentRemoteCopy = {
   oauthStart: "Precise federation remote OAuth start 2026-06-05",
   popoverAction: "Precise federation remote popover action 2026-06-05",
   portalAction: "Precise federation remote portal action 2026-06-05",
+  providerAction: "Precise federation remote provider action 2026-06-05",
+  providerFrameLabel: "Remote federation provider iframe",
+  providerPanelBorder: "rgb(128, 103, 67)",
+  providerPopupOpen: "Precise federation remote provider popup open 2026-06-05",
   remoteAuthBorder: "rgb(82, 111, 103)",
   remoteCaptureAuthBorder: "rgb(101, 84, 137)",
   remotePanelBorder: "rgb(123, 83, 91)"
@@ -228,6 +235,10 @@ export const nextRemoteCopy = {
   oauthStart: "Resolved federation remote OAuth start 2026-06-05",
   popoverAction: "Resolved federation remote popover action 2026-06-05",
   portalAction: "Resolved federation remote portal action 2026-06-05",
+  providerAction: "Resolved federation remote provider action 2026-06-05",
+  providerFrameLabel: "Remote federation provider iframe",
+  providerPanelBorder: "rgb(92, 106, 127)",
+  providerPopupOpen: "Resolved federation remote provider popup open 2026-06-05",
   remoteAuthBorder: "rgb(74, 87, 128)",
   remoteCaptureAuthBorder: "rgb(114, 72, 124)",
   remotePanelBorder: "rgb(67, 86, 128)"
@@ -556,6 +567,8 @@ export async function storeSummary(page) {
       backendRemoteSecret,
       backendRemoteAuthSecret,
       backendRemoteCaptureAuthSecret,
+      backendProviderFrameSecret,
+      backendProviderPopupSecret,
       backendWidgetSecret,
       backendWidgetWorkerSecret,
       backendWidgetShadowSecret,
@@ -580,7 +593,8 @@ export async function storeSummary(page) {
       iframeSourceMapSecret,
       oauthCodeSecret,
       oauthClientSecret,
-      oauthAccessTokenSecret
+      oauthAccessTokenSecret,
+      providerFrameClientSecret
     ])};
     function getActiveSessionId() {
       const sessionParam = new URLSearchParams(location.search).get("session") || "";

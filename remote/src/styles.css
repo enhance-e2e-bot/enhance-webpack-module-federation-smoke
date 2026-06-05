@@ -49,6 +49,22 @@
   border-color: #655489;
 }
 
+.remote-provider-panel {
+  border: 2px solid #806743;
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.remote-provider-panel iframe {
+  border: 2px solid #5f716a;
+  border-radius: 8px;
+  height: 150px;
+  max-width: 420px;
+  width: 100%;
+}
+
 .remote-portal-zone {
   bottom: 28px;
   right: 28px;

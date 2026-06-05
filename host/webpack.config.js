@@ -78,7 +78,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: ${remoteOrigins.join(" ")} ${httpSchemeSources.join(" ")}`,
   "font-src 'self' data:",
-  `frame-src 'self' http://127.0.0.1:${vanillaPort} ${originFor("http", "::1", vanillaPort)} ${httpSchemeSources.join(" ")}`,
+  `frame-src 'self' ${backendOrigins.join(" ")} http://127.0.0.1:${vanillaPort} ${originFor("http", "::1", vanillaPort)} ${httpSchemeSources.join(" ")}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "base-uri 'self'",

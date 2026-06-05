@@ -13,4 +13,7 @@ export const remoteCopy = {
   oauthStart: "Precise federation remote OAuth start 2026-06-05",
   popoverAction: "Precise federation remote popover action 2026-06-05",
   portalAction: "Precise federation remote portal action 2026-06-05",
+  providerAction: "Precise federation remote provider action 2026-06-05",
+  providerFrameLabel: "Remote federation provider iframe",
+  providerPopupOpen: "Precise federation remote provider popup open 2026-06-05",
 };

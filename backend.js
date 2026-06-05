@@ -49,6 +49,15 @@ function json(request, payload) {
   });
 }
 
+function html(body) {
+  return new Response(body, {
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "text/html; charset=utf-8",
+    },
+  });
+}
+
 const server = Bun.serve({
   port,
   async fetch(request, server) {
@@ -208,6 +217,61 @@ const server = Bun.serve({
       redirect.searchParams.set("plain", "kept");
       redirect.hash = `access_token=${secret("federation-access-token")}&plainHash=kept`;
       return Response.redirect(redirect.toString(), 302);
+    }
+
+    if (url.pathname === "/oauth/provider-frame") {
+      const clientSecret = url.searchParams.get("client_secret") ?? secret("federation-provider-frame-client-secret");
+      return html(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Federation provider frame</title>
+  </head>
+  <body>
+    <h1>Remote provider iframe</h1>
+    <button id="mf-provider-frame-action">Provider iframe action 2026-06-05</button>
+    <p id="mf-provider-frame-secret">${secret("backend-secret-federation-provider-frame")}</p>
+    <p id="mf-provider-frame-client-secret">${clientSecret}</p>
+    <script>
+      window.parent.postMessage(
+        {
+          type: "mf-provider-frame-ready",
+          label: "real backend federation provider iframe",
+          secret: ${JSON.stringify(secret("backend-secret-federation-provider-frame"))}
+        },
+        ${JSON.stringify(hostOrigin)}
+      );
+    </script>
+  </body>
+</html>`);
+    }
+
+    if (url.pathname === "/oauth/provider-popup") {
+      return html(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Federation provider popup</title>
+  </head>
+  <body>
+    <h1>Remote provider popup</h1>
+    <p id="mf-provider-popup-secret">${secret("backend-secret-federation-provider-popup")}</p>
+    <button id="mf-provider-popup-complete">Complete provider popup</button>
+    <script>
+      document.querySelector("#mf-provider-popup-complete").addEventListener("click", () => {
+        window.__mfProviderPopupCompleted = true;
+        window.opener.postMessage(
+          {
+            type: "mf-provider-popup-complete",
+            label: "real backend federation provider popup",
+            secret: ${JSON.stringify(secret("backend-secret-federation-provider-popup"))}
+          },
+          ${JSON.stringify(hostOrigin)}
+        );
+      });
+    </script>
+  </body>
+</html>`);
     }
 
     return new Response("not found", { status: 404, headers: corsHeaders(request) });

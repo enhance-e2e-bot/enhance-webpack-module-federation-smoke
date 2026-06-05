@@ -183,6 +183,68 @@ function RemoteCaptureClickAwayAuth({ backendOrigin }) {
   );
 }
 
+function RemoteProviderAuth({ backendOrigin }) {
+  const [frameSrc, setFrameSrc] = useState("");
+  const [frameStatus, setFrameStatus] = useState("loading remote provider iframe");
+  const [popupStatus, setPopupStatus] = useState("remote provider popup idle");
+
+  useEffect(() => {
+    const backendUrl = new URL(backendOrigin);
+    const providerFrameClientSecret = `federation-provider-frame-client-secret-${backendUrl.port}`;
+    const providerFrameUrl = new URL("/oauth/provider-frame", backendOrigin);
+    providerFrameUrl.searchParams.set("client_secret", providerFrameClientSecret);
+    providerFrameUrl.searchParams.set("plain", "kept");
+
+    function handleProviderMessage(event) {
+      if (event.origin !== backendOrigin) return;
+      if (event.data?.type === "mf-provider-frame-ready") {
+        window.__mfRemoteProviderFrameMessages = (window.__mfRemoteProviderFrameMessages || 0) + 1;
+        setFrameStatus(event.data.label);
+      }
+      if (event.data?.type === "mf-provider-popup-complete") {
+        window.__mfRemoteProviderPopupMessages = (window.__mfRemoteProviderPopupMessages || 0) + 1;
+        setPopupStatus(event.data.label);
+      }
+    }
+
+    window.addEventListener("message", handleProviderMessage);
+    setFrameSrc(providerFrameUrl.toString());
+    return () => window.removeEventListener("message", handleProviderMessage);
+  }, [backendOrigin]);
+
+  function openProviderPopup() {
+    const providerPopupUrl = new URL("/oauth/provider-popup", backendOrigin);
+    providerPopupUrl.searchParams.set("plain", "kept");
+    const popup = window.open(providerPopupUrl.toString(), "mf-provider-popup", "popup,width=480,height=520");
+    setPopupStatus(popup ? "remote provider popup opened" : "remote provider popup blocked");
+  }
+
+  return (
+    <section className="remote-provider-panel" id="mf-remote-provider-panel">
+      <button className="action" id="mf-remote-provider-action" data-testid="mf-remote-provider-action">
+        {remoteCopy.providerAction}
+      </button>
+      <p className="data-row" id="mf-remote-provider-frame-status">
+        {frameStatus}
+      </p>
+      {frameSrc ? (
+        <iframe
+          aria-label={remoteCopy.providerFrameLabel}
+          id="mf-remote-provider-frame"
+          src={frameSrc}
+          title={remoteCopy.providerFrameLabel}
+        />
+      ) : null}
+      <button className="action secondary" id="mf-remote-provider-popup-open" onClick={openProviderPopup}>
+        {remoteCopy.providerPopupOpen}
+      </button>
+      <p className="data-row" id="mf-remote-provider-popup-status">
+        {popupStatus}
+      </p>
+    </section>
+  );
+}
+
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
@@ -229,6 +291,7 @@ export default function RemotePanel({ backendOrigin }) {
       </a>
       <RemoteClickAwayAuth backendOrigin={backendOrigin} />
       <RemoteCaptureClickAwayAuth backendOrigin={backendOrigin} />
+      <RemoteProviderAuth backendOrigin={backendOrigin} />
       {isRemoteCallback ? <RemoteOAuthCallback /> : null}
       <ul className="action-list">
         <li>

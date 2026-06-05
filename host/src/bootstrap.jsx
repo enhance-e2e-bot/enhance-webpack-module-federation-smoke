@@ -453,7 +453,7 @@ function App() {
       {route === "callback" ? <Callback /> : null}
       {route === "route-churn" ? (
         <Suspense fallback={<p id="mf-lazy-route-fallback">loading lazy federation route</p>}>
-          <LazyFederationRoute backend={backend} backendOrigin={backendOrigin} />
+          <LazyFederationRoute backend={backend} backendOrigin={backendOrigin} copy={hostCopy} />
         </Suspense>
       ) : null}
       {route === "home" ? (

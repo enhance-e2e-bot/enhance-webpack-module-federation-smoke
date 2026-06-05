@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { hostCopy } from "./copy";
 
 const RemotePanel = lazy(() => import("remoteFederation/RemotePanel"));
 
@@ -13,7 +12,7 @@ function createInitialStatus() {
   };
 }
 
-export default function LazyFederationRoute({ backend, backendOrigin }) {
+export default function LazyFederationRoute({ backend, backendOrigin, copy }) {
   const [mounted, setMounted] = useState(true);
   const [status, setStatus] = useState(createInitialStatus);
   const intervalRef = useRef(null);
@@ -93,9 +92,9 @@ export default function LazyFederationRoute({ backend, backendOrigin }) {
 
   return (
     <section className="host-panel lazy-route-panel" id="mf-lazy-route-panel">
-      <h2 id="mf-lazy-route-heading">{hostCopy.routeHeading}</h2>
+      <h2 id="mf-lazy-route-heading">{copy.routeHeading}</h2>
       <button className="action" id="mf-lazy-route-action" data-testid="mf-lazy-route-action">
-        {hostCopy.routeAction}
+        {copy.routeAction}
       </button>
       <section className="rows" aria-label="lazy route backend rows">
         <p className="data-row" id="mf-lazy-route-backend-profile">

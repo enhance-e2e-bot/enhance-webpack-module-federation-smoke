@@ -29,6 +29,9 @@ import {
 const port = Number(process.argv[2] ?? "55555");
 const state = process.argv[3] ?? "current";
 const phase = process.argv[4] ?? "steady";
+const expectedMarker = process.argv[5] || "";
+const expectedTimeOrigin = process.argv[6] ? Number(process.argv[6]) : null;
+const markerName = "__mfLazyRouteChurnNoReloadMarker";
 const expectedHost = state === "next" ? nextHostCopy : state === "current" ? currentHostCopy : null;
 const expectedRemote = state === "next" ? nextRemoteCopy : state === "current" ? currentRemoteCopy : null;
 const expectedWidget = state === "next" ? nextWidgetCopy : state === "current" ? currentWidgetCopy : null;
@@ -119,6 +122,25 @@ async function waitForExpectedRoute(page) {
   );
 }
 
+async function readMarker(page) {
+  return await page.evaluate(`(() => ({
+    marker: window[${JSON.stringify(markerName)}] || null,
+    timeOrigin: performance.timeOrigin
+  }))()`);
+}
+
+async function assertMarkerPreserved(page) {
+  if (!expectedMarker) return null;
+  const marker = await readMarker(page);
+  if (marker.marker !== expectedMarker) {
+    throw new Error(`Lazy route HMR marker was not preserved: ${JSON.stringify(marker)}`);
+  }
+  if (expectedTimeOrigin !== null && marker.timeOrigin !== expectedTimeOrigin) {
+    throw new Error(`Lazy route HMR timeOrigin changed: ${JSON.stringify(marker)}`);
+  }
+  return marker;
+}
+
 async function startLongChurn(page) {
   await page.evaluate(`window.__mfLazyRouteStartChurn?.({ durationMs: 45000, intervalMs: 140 })`);
   await page.waitFor(`window.__mfLazyRouteStatus?.cycle >= 4`, 10000);
@@ -147,6 +169,17 @@ await navigateToRoute(page, { reload: phase !== "verify" });
 await waitForExpectedRoute(page);
 await minimizeOverlayChat(page);
 
+const marker =
+  phase === "start" && expectedMarker
+    ? await page.evaluate(`(() => {
+        window[${JSON.stringify(markerName)}] = ${JSON.stringify(expectedMarker)};
+        return {
+          marker: window[${JSON.stringify(markerName)}],
+          timeOrigin: performance.timeOrigin
+        };
+      })()`)
+    : await assertMarkerPreserved(page);
+
 if (phase === "start") {
   await startLongChurn(page);
   const runtime = await page.evaluate(`(() => ({
@@ -170,7 +203,7 @@ if (phase === "start") {
     throw new Error(`Overlay/status invariant failed while starting lazy route churn: ${JSON.stringify(runtime, null, 2)}`);
   }
   page.close();
-  console.log(JSON.stringify({ phase, runtime, state }, null, 2));
+  console.log(JSON.stringify({ marker, phase, runtime, state }, null, 2));
   process.exit(0);
 } else if (phase === "steady") {
   await runShortChurn(page);
@@ -181,6 +214,7 @@ if (phase === "start") {
 }
 
 await waitForExpectedRoute(page);
+const preservedMarker = marker ?? (await assertMarkerPreserved(page));
 await new Promise((resolve) => setTimeout(resolve, 500));
 
 const runtime = await page.evaluate(`(() => {
@@ -300,4 +334,4 @@ if (store.leakedSecrets.length > 0) {
 }
 
 page.close();
-console.log(JSON.stringify({ network, phase, runtime, state }, null, 2));
+console.log(JSON.stringify({ marker: preservedMarker, network, phase, runtime, state }, null, 2));

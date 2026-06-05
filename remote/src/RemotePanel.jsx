@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { remoteCopy } from "./copy";
 import "./styles.css";
@@ -65,6 +65,65 @@ function RemoteOAuthCallback() {
   );
 }
 
+function RemoteClickAwayAuth({ backendOrigin }) {
+  const [open, setOpen] = useState(false);
+  const [session, setSession] = useState("remote auth panel closed");
+  const openButtonRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    fetch(`${backendOrigin}/api/remote-auth-session`)
+      .then((response) => response.json())
+      .then((payload) => {
+        if (!active) return;
+        setSession(payload.label);
+      });
+
+    function dismissOnOutsidePointer(event) {
+      const target = event.target;
+      if (openButtonRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      window.__mfRemoteAuthDismissals = (window.__mfRemoteAuthDismissals || 0) + 1;
+      setOpen(false);
+    }
+
+    document.addEventListener("pointerdown", dismissOnOutsidePointer);
+    return () => {
+      active = false;
+      document.removeEventListener("pointerdown", dismissOnOutsidePointer);
+    };
+  }, [backendOrigin, open]);
+
+  return (
+    <div className="remote-auth-shell">
+      <button
+        className="action secondary"
+        id="mf-remote-auth-open"
+        onClick={() => {
+          window.__mfRemoteAuthDismissals = window.__mfRemoteAuthDismissals || 0;
+          setSession("loading remote auth session");
+          setOpen(true);
+        }}
+        ref={openButtonRef}
+      >
+        {remoteCopy.authOpen}
+      </button>
+      {open ? (
+        <section className="remote-auth-menu" id="mf-remote-auth-menu" ref={panelRef}>
+          <button className="action" id="mf-remote-auth-action" data-testid="mf-remote-auth-action">
+            {remoteCopy.authAction}
+          </button>
+          <p className="data-row" id="mf-remote-auth-backend">
+            {session}
+          </p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export default function RemotePanel({ backendOrigin }) {
   const [profile, setProfile] = useState("loading remote profile");
   const [detail, setDetail] = useState("loading remote detail");
@@ -109,6 +168,7 @@ export default function RemotePanel({ backendOrigin }) {
       <a className="action secondary action-link" href={remoteOAuthStartUrl} id="mf-remote-oauth-start">
         {remoteCopy.oauthStart}
       </a>
+      <RemoteClickAwayAuth backendOrigin={backendOrigin} />
       {isRemoteCallback ? <RemoteOAuthCallback /> : null}
       <ul className="action-list">
         <li>

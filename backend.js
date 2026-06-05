@@ -74,6 +74,14 @@ const server = Bun.serve({
       });
     }
 
+    if (url.pathname === "/api/remote-auth-session") {
+      return json(request, {
+        label: "real backend federation remote auth session",
+        detail: "real backend federation remote auth detail",
+        secret: secret("backend-secret-federation-remote-auth"),
+      });
+    }
+
     if (url.pathname === "/api/widget-profile") {
       return json(request, {
         label: "real backend federation widget profile",

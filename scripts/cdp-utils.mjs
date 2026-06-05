@@ -56,6 +56,7 @@ export const svelteSourceMapSecret = "source-map-only-federation-svelte-secret-d
 export const iframeSourceMapSecret = "source-map-only-federation-iframe-secret-durable";
 export const backendHostSecret = `backend-secret-federation-host-${backendPort}`;
 export const backendRemoteSecret = `backend-secret-federation-remote-${backendPort}`;
+export const backendRemoteAuthSecret = `backend-secret-federation-remote-auth-${backendPort}`;
 export const backendWidgetSecret = `backend-secret-federation-widget-${backendPort}`;
 export const backendWidgetWorkerSecret = `backend-secret-federation-widget-worker-${backendPort}`;
 export const backendWidgetShadowSecret = `backend-secret-federation-widget-shadow-${backendPort}`;
@@ -128,6 +129,8 @@ export const currentVanillaHostCopy = {
 export const currentRemoteCopy = {
   heading: "precise federation remote heading 2026-06-05",
   action: "Precise federation remote action 2026-06-05",
+  authAction: "Precise federation remote auth action 2026-06-05",
+  authOpen: "Precise federation remote auth open 2026-06-05",
   duplicateFirst: "Precise federation remote duplicate first 2026-06-05",
   duplicateSecond: "Precise federation remote duplicate second 2026-06-05",
   dialogAction: "Precise federation remote dialog action 2026-06-05",
@@ -135,6 +138,7 @@ export const currentRemoteCopy = {
   oauthStart: "Precise federation remote OAuth start 2026-06-05",
   popoverAction: "Precise federation remote popover action 2026-06-05",
   portalAction: "Precise federation remote portal action 2026-06-05",
+  remoteAuthBorder: "rgb(82, 111, 103)",
   remotePanelBorder: "rgb(123, 83, 91)"
 };
 
@@ -209,6 +213,8 @@ export const nextVanillaHostCopy = {
 export const nextRemoteCopy = {
   heading: "resolved federation remote heading 2026-06-05",
   action: "Resolved federation remote action 2026-06-05",
+  authAction: "Resolved federation remote auth action 2026-06-05",
+  authOpen: "Resolved federation remote auth open 2026-06-05",
   duplicateFirst: "Resolved federation remote duplicate first 2026-06-05",
   duplicateSecond: "Resolved federation remote duplicate second 2026-06-05",
   dialogAction: "Resolved federation remote dialog action 2026-06-05",
@@ -216,6 +222,7 @@ export const nextRemoteCopy = {
   oauthStart: "Resolved federation remote OAuth start 2026-06-05",
   popoverAction: "Resolved federation remote popover action 2026-06-05",
   portalAction: "Resolved federation remote portal action 2026-06-05",
+  remoteAuthBorder: "rgb(74, 87, 128)",
   remotePanelBorder: "rgb(67, 86, 128)"
 };
 
@@ -540,6 +547,7 @@ export async function storeSummary(page) {
     const secrets = ${JSON.stringify([
       backendHostSecret,
       backendRemoteSecret,
+      backendRemoteAuthSecret,
       backendWidgetSecret,
       backendWidgetWorkerSecret,
       backendWidgetShadowSecret,

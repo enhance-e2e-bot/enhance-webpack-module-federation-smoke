@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
 import { addPublicPathAliasMiddleware } from "../dev-server-public-path-alias.js";
+import { devServerResourceIsolationHeaders } from "../dev-server-isolation.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
@@ -12,8 +13,12 @@ const backendPort = process.env.BACKEND_PORT ?? "8541";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
 let remoteLazyAssetChunkMode = process.env.REMOTE_LAZY_ASSET_CHUNK_MODE === "fail" ? "fail" : "ok";
 const remotePublicPathAlias = process.env.REMOTE_PUBLIC_PATH_ALIAS;
+const remoteRuntimePublicPathAlias =
+  process.env.REMOTE_RUNTIME_PUBLIC_PATH_ALIAS ??
+  (process.env.PRODUCTION_HIJACK_RUNTIME_PUBLIC_PATH === "1" ? "/cdn/runtime-public-remote-mf" : "");
 const remoteExposeMode = process.env.REMOTE_EXPOSE_MODE ?? "normal";
 const strictReact18 = process.env.REMOTE_STRICT_REACT_18 === "1";
+const widgetLoaderMode = process.env.REMOTE_WIDGET_LOADER_MODE === "manual" ? "manual" : "federated";
 const widgetPort = process.env.WIDGET_PORT ?? "4579";
 const { ModuleFederationPlugin } = webpack.container;
 const exposesByMode = {
@@ -184,13 +189,17 @@ export default {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "content-type",
+      ...devServerResourceIsolationHeaders(),
     },
     historyApiFallback: true,
     hot: true,
     setupMiddlewares: (middlewares) =>
       addPublicPathAliasMiddleware({
         aliasPath: remotePublicPathAlias,
-        middlewares: addRemoteLazyAssetChunkFailureMiddleware({ middlewares }),
+        middlewares: addPublicPathAliasMiddleware({
+          aliasPath: remoteRuntimePublicPathAlias,
+          middlewares: addRemoteLazyAssetChunkFailureMiddleware({ middlewares }),
+        }),
       }),
     static: path.resolve(__dirname, "public"),
   },
@@ -213,9 +222,7 @@ export default {
       name: "remoteFederation",
       filename: "remoteEntry.js",
       exposes,
-      remotes: {
-        widgetFederation: dynamicWidget,
-      },
+      remotes: widgetLoaderMode === "manual" ? {} : { widgetFederation: dynamicWidget },
       shared: {
         react: strictReact18
           ? { singleton: true, strictVersion: true, requiredVersion: "^18.2.0" }
@@ -228,8 +235,17 @@ export default {
     new webpack.DefinePlugin({
       "process.env.MF_BACKEND_PORT": JSON.stringify(backendPort),
       "process.env.MF_WIDGET_PORT": JSON.stringify(widgetPort),
+      "process.env.MF_WIDGET_LOADER_MODE": JSON.stringify(widgetLoaderMode),
     }),
     new HtmlWebpackPlugin({ template: "./remote/public/index.html" }),
   ],
-  resolve: { extensions: [".js", ".jsx"] },
+  resolve: {
+    alias:
+      widgetLoaderMode === "manual"
+        ? {
+            "./RemoteWidgetBoundary.jsx$": path.resolve(__dirname, "src/RemoteManualWidgetBoundary.jsx"),
+          }
+        : {},
+    extensions: [".js", ".jsx"],
+  },
 };

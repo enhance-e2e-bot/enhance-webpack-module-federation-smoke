@@ -43,8 +43,11 @@ import {
 import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
-const productionToken = `production-coep-credentialless-${Date.now()}`;
-const expectedCoep = "credentialless";
+const expectedCoep = process.env.PRODUCTION_STATIC_COEP || "credentialless";
+if (!["credentialless", "require-corp"].includes(expectedCoep)) {
+  throw new Error("PRODUCTION_STATIC_COEP must be credentialless or require-corp");
+}
+const productionToken = `production-coep-${expectedCoep}-${Date.now()}`;
 
 assertChromeAllowedPorts({
   ports: [
@@ -235,7 +238,7 @@ function assertDocumentHeaders(network) {
 }
 
 function assertRuntime(runtime) {
-  if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
+  if (!runtime.title.endsWith("— Module Federation Host Smoke")) {
     throw new Error(`Unexpected title during production COEP smoke: ${runtime.title}`);
   }
   if (!runtime.crossOriginIsolated || !runtime.sharedArrayBufferAvailable) {
@@ -450,7 +453,7 @@ assertRuntime(runtime);
 assertScripts(runtime, network);
 assertNetwork(runtime, network);
 
-await startFreshOverlaySession(page, { name: "production-coep-credentialless-mf" });
+await startFreshOverlaySession(page, { name: `production-coep-${expectedCoep}-mf` });
 await clearComposer(page);
 await ensureInspectorOn(page);
 await minimizeOverlayChat(page);
@@ -495,6 +498,7 @@ console.log(
       aliasBases,
       documentCsp,
       entryUrls,
+      expectedCoep,
       productionToken,
       runtime: {
         crossOriginFrameSrc: runtime.crossOriginFrameSrc,

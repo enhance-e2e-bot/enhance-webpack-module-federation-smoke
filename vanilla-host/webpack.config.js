@@ -50,6 +50,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: ${remoteOrigins.join(" ")}`,
   "font-src 'self' data:",
+  `frame-src 'self' ${backendOrigins.join(" ")}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "base-uri 'self'",

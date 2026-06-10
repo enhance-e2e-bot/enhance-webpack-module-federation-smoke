@@ -3,7 +3,8 @@ import { vueCopy } from "./copy.js";
 import stylesText from "./styles.css?raw";
 
 const customElementName = "mf-vue-card";
-const mountedRecords = new Set();
+const mountedRecords = globalThis.__enhanceMfVueMountedRecords ?? new Set();
+globalThis.__enhanceMfVueMountedRecords = mountedRecords;
 
 function createVueApp(record) {
   return createApp({
@@ -103,7 +104,11 @@ export function mountVueIsland(target, { backendOrigin }) {
 const hot = import.meta.webpackHot;
 
 if (hot) {
-  hot.accept(["./copy.js", "./styles.css?raw"], () => {
+  const rerenderMountedRecords = () => {
     for (const record of mountedRecords) renderVueRecord(record);
-  });
+  };
+
+  hot.accept();
+  hot.accept(["./copy.js", "./styles.css?raw"], rerenderMountedRecords);
+  rerenderMountedRecords();
 }

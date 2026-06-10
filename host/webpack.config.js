@@ -3,13 +3,17 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
+import { devServerDocumentIsolationHeaders } from "../dev-server-isolation.js";
+import { addFederatedAliasProxyMiddleware } from "../dev-server-federated-alias-proxy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProductionStaticBuild = process.env.WEBPACK_PRODUCTION_STATIC === "1";
 const backendPort = process.env.BACKEND_PORT ?? "8541";
+const hostPort = process.env.HOST_PORT ?? "4577";
+const browserPort = process.env.BROWSER_PORT ?? process.env.HOST_URL_PORT ?? hostPort;
+const cdnPort = process.env.CDN_PORT ?? "4583";
 const hostHmrHost = process.env.HOST_HMR_HOST;
 const hostHmrPath = process.env.HOST_HMR_PATH ?? "/mf-host-hmr";
-const hostPort = process.env.HOST_PORT ?? "4577";
 const remotePort = process.env.REMOTE_PORT ?? "4578";
 const remoteHmrHost = process.env.REMOTE_HMR_HOST;
 const remoteRuntimeHost = process.env.REMOTE_RUNTIME_HOST ?? "127.0.0.1";
@@ -26,6 +30,18 @@ const sveltePort = process.env.SVELTE_PORT ?? "4582";
 const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST ?? "127.0.0.1";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
+const productionHijackAliasRemotes = process.env.PRODUCTION_HIJACK_ALIAS_REMOTES === "1";
+const productionHijackCdnRemotes = process.env.PRODUCTION_HIJACK_CDN_REMOTES === "1";
+const productionHijackCredentialRemotes = process.env.PRODUCTION_HIJACK_CREDENTIAL_REMOTES === "1";
+const productionHijackRuntimePublicPath = process.env.PRODUCTION_HIJACK_RUNTIME_PUBLIC_PATH === "1";
+const remotePublicPathAlias = process.env.REMOTE_PUBLIC_PATH_ALIAS ?? "/cdn/remote-mf";
+const remoteRuntimePublicPathAlias =
+  process.env.REMOTE_RUNTIME_PUBLIC_PATH_ALIAS ??
+  (process.env.PRODUCTION_HIJACK_RUNTIME_PUBLIC_PATH === "1" ? "/cdn/runtime-public-remote-mf" : "");
+const widgetPublicPathAlias = process.env.WIDGET_PUBLIC_PATH_ALIAS ?? "/cdn/widget-mf";
+const vanillaPublicPathAlias = process.env.VANILLA_PUBLIC_PATH_ALIAS ?? "/cdn/vanilla-mf";
+const vuePublicPathAlias = process.env.VUE_PUBLIC_PATH_ALIAS ?? "/cdn/vue-mf";
+const sveltePublicPathAlias = process.env.SVELTE_PUBLIC_PATH_ALIAS ?? "/cdn/svelte-mf";
 const hostIpv6CspSchemes = process.env.HOST_IPV6_CSP_SCHEMES === "1";
 const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
 const runtimeConfigJsonMode = process.env.RUNTIME_CONFIG_JSON_MODE ?? "ok";
@@ -40,6 +56,60 @@ function formatUrlHost(host) {
 
 function originFor(protocol, host, port) {
   return `${protocol}://${formatUrlHost(host)}:${port}`;
+}
+
+function managedAliasRemoteEntry({ aliasPath, name }) {
+  const aliasOrigin = productionHijackCdnRemotes
+    ? originFor("http", "localhost", cdnPort)
+    : originFor("http", "localhost", browserPort);
+  const url = new URL(`${aliasOrigin}${aliasPath.replace(/\/$/, "")}/remoteEntry.js`);
+  url.searchParams.set("managed-alias", name);
+  return url.toString();
+}
+
+function runtimeRemoteEntry({ aliasPath, directEntry, name }) {
+  if (!productionHijackAliasRemotes) return directEntry;
+  return managedAliasRemoteEntry({ aliasPath, name });
+}
+
+function runtimePublicPathBase() {
+  if (!productionHijackRuntimePublicPath) return "";
+  return managedAliasRemoteEntry({ aliasPath: remoteRuntimePublicPathAlias, name: "remote-runtime-public-path" }).replace(
+    /\/remoteEntry\.js\?managed-alias=remote-runtime-public-path$/,
+    ""
+  );
+}
+
+function shouldShowDevServerRuntimeOverlay(error) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const scopedFederationRuntimeErrorPattern =
+    /^(?:remoteEntry|remote|widget|vanilla|vue|svelte) (?:container missing|remoteEntry load failed|remoteEntry integrity mismatch|remoteEntry crossOrigin mismatch) /;
+  return !scopedFederationRuntimeErrorPattern.test(message);
+}
+
+function federatedAliasProxyTargets() {
+  const targets = [
+    { aliasPath: remotePublicPathAlias, name: "remote", targetOrigin: originFor("http", "127.0.0.1", remotePort) },
+    ...(remoteRuntimePublicPathAlias
+      ? [
+          {
+            aliasPath: remoteRuntimePublicPathAlias,
+            name: "remote-runtime-public-path",
+            targetOrigin: originFor("http", "127.0.0.1", remotePort),
+          },
+        ]
+      : []),
+    { aliasPath: widgetPublicPathAlias, name: "widget", targetOrigin: originFor("http", "127.0.0.1", widgetPort) },
+    {
+      aliasPath: vanillaPublicPathAlias,
+      name: "vanilla",
+      targetBasePath: vanillaPathPrefix,
+      targetOrigin: originFor("http", "127.0.0.1", vanillaPort),
+    },
+    { aliasPath: vuePublicPathAlias, name: "vue", targetOrigin: originFor("http", "127.0.0.1", vuePort) },
+    { aliasPath: sveltePublicPathAlias, name: "svelte", targetOrigin: originFor("http", "127.0.0.1", sveltePort) },
+  ];
+  return targets;
 }
 
 function loopbackOrigins(protocol, port) {
@@ -90,14 +160,43 @@ const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable
 const runtimeConfigFailureSecret = "runtime-config-failure-secret-federation-durable";
 const runtimeConfig = {
   remotes: {
-    remoteFederation: { entry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js` },
-    svelteFederation: { entry: `${originFor("http", svelteRuntimeHost, sveltePort)}/remoteEntry.js` },
-    vanillaFederation: {
-      entry: `${originFor("http", vanillaRuntimeHost, vanillaPort)}${vanillaPathPrefix}/remoteEntry.js`,
+    remoteFederation: {
+      entry: runtimeRemoteEntry({
+        aliasPath: remotePublicPathAlias,
+        directEntry: `${originFor("http", remoteRuntimeHost, remotePort)}/remoteEntry.js`,
+        name: "remote",
+      }),
     },
-    vueFederation: { entry: `${originFor("http", vueRuntimeHost, vuePort)}/remoteEntry.js` },
-    widgetFederation: { entry: `${originFor("http", widgetRuntimeHost, widgetPort)}/remoteEntry.js` },
+    svelteFederation: {
+      entry: runtimeRemoteEntry({
+        aliasPath: sveltePublicPathAlias,
+        directEntry: `${originFor("http", svelteRuntimeHost, sveltePort)}/remoteEntry.js`,
+        name: "svelte",
+      }),
+    },
+    vanillaFederation: {
+      entry: runtimeRemoteEntry({
+        aliasPath: vanillaPublicPathAlias,
+        directEntry: `${originFor("http", vanillaRuntimeHost, vanillaPort)}${vanillaPathPrefix}/remoteEntry.js`,
+        name: "vanilla",
+      }),
+    },
+    vueFederation: {
+      entry: runtimeRemoteEntry({
+        aliasPath: vuePublicPathAlias,
+        directEntry: `${originFor("http", vueRuntimeHost, vuePort)}/remoteEntry.js`,
+        name: "vue",
+      }),
+    },
+    widgetFederation: {
+      entry: runtimeRemoteEntry({
+        aliasPath: widgetPublicPathAlias,
+        directEntry: `${originFor("http", widgetRuntimeHost, widgetPort)}/remoteEntry.js`,
+        name: "widget",
+      }),
+    },
   },
+  remotePublicPathBase: runtimePublicPathBase(),
   secretSentinel: runtimeConfigSecret,
   source: "host-runtime-config-script",
 };
@@ -141,10 +240,25 @@ const missingRemotesRuntimeConfig = {
   source: "host-runtime-config-json-missing-remotes",
 };
 const runtimeConfigEndpoint = "/mf-runtime-config.json";
+const runtimeImportMap = {
+  imports: {
+    "mf:remoteFederation": runtimeConfig.remotes.remoteFederation.entry,
+    "mf:svelteFederation": runtimeConfig.remotes.svelteFederation.entry,
+    "mf:vanillaFederation": runtimeConfig.remotes.vanillaFederation.entry,
+    "mf:vueFederation": runtimeConfig.remotes.vueFederation.entry,
+    "mf:widgetFederation": runtimeConfig.remotes.widgetFederation.entry,
+  },
+};
+const runtimeImportMapScript =
+  runtimeConfigDelivery === "import-map"
+    ? `<script type="importmap" data-mf-runtime-import-map>${JSON.stringify(runtimeImportMap, null, 2).replaceAll("<", "\\u003c")}</script>`
+    : "";
 const runtimeConfigScript =
-  runtimeConfigDelivery === "async-json"
-    ? `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-config-endpoint", pending: true };\nwindow.__MF_RUNTIME_CONFIG_ENDPOINT__ = ${JSON.stringify(runtimeConfigEndpoint)};\n`
-    : `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n`;
+  runtimeConfigDelivery === "import-map"
+    ? `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-import-map-bootstrap", pending: true };\n${runtimeConfig.remotePublicPathBase ? `window.__MF_REMOTE_PUBLIC_PATH_BASE__ = ${JSON.stringify(runtimeConfig.remotePublicPathBase)};\n` : ""}`
+    : runtimeConfigDelivery === "async-json"
+    ? `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = { source: "host-runtime-config-endpoint", pending: true };\nwindow.__MF_RUNTIME_CONFIG_ENDPOINT__ = ${JSON.stringify(runtimeConfigEndpoint)};\n${runtimeConfig.remotePublicPathBase ? `window.__MF_REMOTE_PUBLIC_PATH_BASE__ = ${JSON.stringify(runtimeConfig.remotePublicPathBase)};\n` : ""}`
+    : `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig, null, 2)};\n${runtimeConfig.remotePublicPathBase ? `window.__MF_REMOTE_PUBLIC_PATH_BASE__ = ${JSON.stringify(runtimeConfig.remotePublicPathBase)};\n` : ""}`;
 const runtimeConfigFailureJson = JSON.stringify(
   {
     error: "runtime config request failed",
@@ -180,8 +294,30 @@ const dynamicRemoteEntryResolver = `function resolveDynamicRemoteEntryUrl(value,
     url.pathname = url.pathname.replace(/\\/$/, "") + "/remoteEntry.js";
     return url.toString();
   }
+  function readRuntimeImportMap() {
+    const script = document.querySelector("script[type='importmap'][data-mf-runtime-import-map]");
+    if (!script) return null;
+    const parsed = JSON.parse(script.textContent || "{}");
+    const imports = parsed.imports || {};
+    const config = {
+      remotes: {
+        remoteFederation: { entry: imports["mf:remoteFederation"] || "" },
+        svelteFederation: { entry: imports["mf:svelteFederation"] || "" },
+        vanillaFederation: { entry: imports["mf:vanillaFederation"] || "" },
+        vueFederation: { entry: imports["mf:vueFederation"] || "" },
+        widgetFederation: { entry: imports["mf:widgetFederation"] || "" },
+      },
+      secretSentinel: ${JSON.stringify(runtimeConfigSecret)},
+      source: "host-runtime-import-map",
+    };
+    window.__MF_RUNTIME_CONFIG__ = config;
+    window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ = Date.now();
+    return config;
+  }
   async function readRuntimeConfig() {
     if (window.__MF_RUNTIME_CONFIG__ && window.__MF_RUNTIME_CONFIG__.remotes) return window.__MF_RUNTIME_CONFIG__;
+    const importMapConfig = readRuntimeImportMap();
+    if (importMapConfig) return importMapConfig;
     if (!window.__MF_RUNTIME_CONFIG_ENDPOINT__) return window.__MF_RUNTIME_CONFIG__ || null;
     if (!window.__MF_RUNTIME_CONFIG_PROMISE__) {
       window.__MF_RUNTIME_CONFIG_PROMISE__ = fetch(window.__MF_RUNTIME_CONFIG_ENDPOINT__, { credentials: "same-origin" }).then((response) => {
@@ -548,6 +684,11 @@ export default {
   devServer: {
     allowedHosts: "all",
     client: {
+      overlay: {
+        errors: true,
+        runtimeErrors: shouldShowDevServerRuntimeOverlay,
+        warnings: false,
+      },
       webSocketURL: {
         ...(hostHmrHost ? { hostname: hostHmrHost } : {}),
         pathname: hostHmrPath,
@@ -555,6 +696,7 @@ export default {
     },
     headers: {
       "Content-Security-Policy": contentSecurityPolicy,
+      ...devServerDocumentIsolationHeaders(),
     },
     historyApiFallback: true,
     hot: true,
@@ -562,7 +704,12 @@ export default {
     setupMiddlewares: (middlewares, devServer) => {
       installRuntimeConfigScript(devServer);
       installOriginCheckedAppSocket(devServer);
-      return middlewares;
+      return addFederatedAliasProxyMiddleware({
+        credentialGate: productionHijackCredentialRemotes,
+        enabled: productionHijackAliasRemotes,
+        middlewares,
+        targets: federatedAliasProxyTargets(),
+      });
     },
     webSocketServer: {
       options: {
@@ -594,8 +741,8 @@ export default {
         svelteFederation: dynamicSvelte,
       },
       shared: {
-        react: { singleton: true, requiredVersion: false },
-        "react-dom": { singleton: true, requiredVersion: false },
+        react: { eager: true, singleton: true, requiredVersion: false },
+        "react-dom": { eager: true, singleton: true, requiredVersion: false },
       },
     }),
     new webpack.DefinePlugin({
@@ -607,7 +754,7 @@ export default {
       "process.env.MF_VUE_PORT": JSON.stringify(vuePort),
       "process.env.MF_SVELTE_PORT": JSON.stringify(sveltePort),
     }),
-    new HtmlWebpackPlugin({ template: "./host/public/index.html" }),
+    new HtmlWebpackPlugin({ template: "./host/public/index.html", runtimeImportMapScript }),
   ],
   resolve: { extensions: [".js", ".jsx"] },
 };

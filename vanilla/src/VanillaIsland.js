@@ -1,7 +1,8 @@
 import { vanillaCopy } from "./copy.js";
 import "./styles.css";
 
-const mountedRecords = new Set();
+const mountedRecords = globalThis.__enhanceMfVanillaMountedRecords ?? new Set();
+globalThis.__enhanceMfVanillaMountedRecords = mountedRecords;
 const customElementName = "mf-vanilla-card";
 
 function defineVanillaCard() {
@@ -145,7 +146,12 @@ export function mountVanillaIsland(target, { backendOrigin }) {
 const hot = import.meta.webpackHot;
 
 if (hot) {
-  hot.accept("./copy.js", () => {
+  const rerenderMountedRecords = () => {
     for (const record of mountedRecords) renderRecord(record);
-  });
+  };
+
+  hot.accept();
+  hot.accept("./copy.js", rerenderMountedRecords);
+  hot.accept("./styles.css", rerenderMountedRecords);
+  rerenderMountedRecords();
 }

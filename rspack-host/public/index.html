@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Rspack Module Federation Host Smoke</title>
+    <script>
+      window.__mfCspViolations = [];
+      window.addEventListener("securitypolicyviolation", (event) => {
+        window.__mfCspViolations.push({
+          blockedURI: event.blockedURI,
+          directive: event.effectiveDirective,
+          originalPolicy: event.originalPolicy,
+          violatedDirective: event.violatedDirective,
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

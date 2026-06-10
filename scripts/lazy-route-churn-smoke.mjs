@@ -120,6 +120,10 @@ async function waitForExpectedRoute(page) {
     `document.querySelector("#mf-widget-worker-result")?.innerText === ${JSON.stringify(expectedWidget.workerResult)}`,
     25000
   );
+  await page.waitFor(
+    `document.querySelector("#mf-widget-lazy-metric")?.innerText === ${JSON.stringify(expectedWidget.lazyMetric)}`,
+    25000
+  );
 }
 
 async function readMarker(page) {
@@ -127,6 +131,17 @@ async function readMarker(page) {
     marker: window[${JSON.stringify(markerName)}] || null,
     timeOrigin: performance.timeOrigin
   }))()`);
+}
+
+async function writeMarker(page, value) {
+  if (!value) return null;
+  return await page.evaluate(`(() => {
+    window[${JSON.stringify(markerName)}] = ${JSON.stringify(value)};
+    return {
+      marker: window[${JSON.stringify(markerName)}],
+      timeOrigin: performance.timeOrigin
+    };
+  })()`);
 }
 
 async function assertMarkerPreserved(page) {
@@ -155,8 +170,27 @@ async function stopChurn(page) {
 }
 
 async function runShortChurn(page) {
-  await page.evaluate(`window.__mfLazyRouteStartChurn?.({ durationMs: 1800, intervalMs: 120 })`);
-  await page.waitFor(`window.__mfLazyRouteStatus?.cycle >= 6`, 10000);
+  await page.evaluate(`(() => {
+    window.__mfLazyRouteLastShortChurn = null;
+    window.__mfLazyRouteStartChurn?.({ durationMs: 2600, intervalMs: 250 });
+  })()`);
+  await page.waitFor(
+    `(() => {
+      const status = window.__mfLazyRouteStatus;
+      return status?.active === true && status.cycle === 0 && status.hiddenTransitions === 0 && status.visibleTransitions === 1;
+    })()`,
+    10000
+  );
+  await page.waitFor(
+    `(() => {
+      const status = window.__mfLazyRouteStatus;
+      return status?.active === true && status.cycle >= 6 && status.hiddenTransitions >= 3 && status.visibleTransitions >= 4;
+    })()`,
+    10000
+  );
+  await page.evaluate(`(() => {
+    window.__mfLazyRouteLastShortChurn = { ...(window.__mfLazyRouteStatus || {}) };
+  })()`);
   await stopChurn(page);
 }
 
@@ -242,11 +276,13 @@ const runtime = await page.evaluate(`(() => {
     remoteHeading: document.querySelector("#mf-remote-heading")?.innerText,
     remotePortalRoots,
     routeStatus: status,
+    routeShortChurnStatus: window.__mfLazyRouteLastShortChurn || {},
     slotMounted: document.querySelector("#mf-lazy-route-remote-slot")?.dataset.mounted,
     widgetAction: document.querySelector("#mf-widget-action")?.innerText,
     widgetBackendProfile: document.querySelector("#mf-widget-backend-profile")?.innerText,
     widgetBackendSocket: document.querySelector("#mf-widget-backend-socket")?.innerText,
     widgetHeading: document.querySelector("#mf-widget-heading")?.innerText,
+    widgetLazyMetric: document.querySelector("#mf-widget-lazy-metric")?.innerText,
     widgetPortalRoots,
     widgetWorkerResult: document.querySelector("#mf-widget-worker-result")?.innerText,
   };
@@ -272,6 +308,9 @@ if (runtime.widgetAction !== expectedWidget.action) throw new Error(`Widget acti
 if (runtime.widgetWorkerResult !== expectedWidget.workerResult) {
   throw new Error(`Widget worker result mismatch after route churn: ${JSON.stringify(runtime, null, 2)}`);
 }
+if (runtime.widgetLazyMetric !== expectedWidget.lazyMetric) {
+  throw new Error(`Widget lazy metric mismatch after route churn: ${JSON.stringify(runtime, null, 2)}`);
+}
 if (runtime.widgetBackendProfile !== "real backend federation widget profile") {
   throw new Error(`Widget backend HTTP not live after route churn: ${JSON.stringify(runtime, null, 2)}`);
 }
@@ -281,7 +320,11 @@ if (runtime.widgetBackendSocket !== "real backend federation websocket") {
 if (runtime.remotePortalRoots > 1 || runtime.widgetPortalRoots > 1) {
   throw new Error(`Route churn leaked portal roots: ${JSON.stringify(runtime, null, 2)}`);
 }
-if (runtime.routeStatus.hiddenTransitions < 1 || runtime.routeStatus.visibleTransitions < 1) {
+const routeChurnStatus =
+  runtime.routeShortChurnStatus.hiddenTransitions >= 1 || runtime.routeShortChurnStatus.visibleTransitions >= 1
+    ? runtime.routeShortChurnStatus
+    : runtime.routeStatus;
+if (routeChurnStatus.hiddenTransitions < 1 || routeChurnStatus.visibleTransitions < 1) {
   throw new Error(`Route churn did not mount and unmount remote subtree: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (runtime.slotMounted !== "true") throw new Error(`Route remote slot did not recover mounted state: ${JSON.stringify(runtime, null, 2)}`);
@@ -319,14 +362,21 @@ if (runtime.hostAppSocketMessage !== undefined && runtime.hostAppSocketMessage !
 }
 
 await startFreshOverlaySession(page, { name: `lazy-route-${state}-${phase}` });
+const postSessionMarker = await writeMarker(page, expectedMarker);
 await ensureInspectorOn(page);
 await selectAndAssertFresh(page, { expectedText: expectedHost.routeAction, selector: "#mf-lazy-route-action" });
 await selectAndAssertFresh(page, { expectedText: expectedRemote.action, selector: "#mf-remote-action" });
 await selectAndAssertFresh(page, { expectedText: expectedWidget.workerResult, selector: "#mf-widget-worker-result" });
+await selectAndAssertFresh(page, { expectedText: expectedWidget.lazyMetric, selector: "#mf-widget-lazy-metric" });
 await ensureInspectorOff(page);
 
 const store = await storeSummary(page);
-if (!store.allXml.includes(expectedHost.routeAction) || !store.allXml.includes(expectedRemote.action) || !store.allXml.includes(expectedWidget.workerResult)) {
+if (
+  !store.allXml.includes(expectedHost.routeAction) ||
+  !store.allXml.includes(expectedRemote.action) ||
+  !store.allXml.includes(expectedWidget.workerResult) ||
+  !store.allXml.includes(expectedWidget.lazyMetric)
+) {
   throw new Error(`Lazy route selected XML missed expected content: ${JSON.stringify(store, null, 2)}`);
 }
 if (store.leakedSecrets.length > 0) {
@@ -334,4 +384,17 @@ if (store.leakedSecrets.length > 0) {
 }
 
 page.close();
-console.log(JSON.stringify({ marker: preservedMarker, network, phase, runtime, state }, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      hmrMarker: preservedMarker,
+      network,
+      phase,
+      postSelectionSessionMarker: postSessionMarker,
+      runtime,
+      state,
+    },
+    null,
+    2
+  )
+);

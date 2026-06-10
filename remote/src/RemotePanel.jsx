@@ -1,10 +1,11 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { configureRemotePublicPath } from "./configure-public-path.js";
 import { remoteCopy } from "./copy.js";
 import "./styles.css";
 
 const RemoteLazyAssetPanel = lazy(() => import(/* webpackChunkName: "remote-lazy-asset-panel" */ "./RemoteLazyAssetPanel.jsx"));
-const WidgetBadge = lazy(() => import("widgetFederation/WidgetBadge"));
+const RemoteWidgetBoundary = lazy(() => import(/* webpackChunkName: "remote-widget-boundary" */ "./RemoteWidgetBoundary.jsx"));
 let remoteHmrVersion = 0;
 const remoteHmrListeners = new Set();
 
@@ -42,6 +43,12 @@ const remoteOAuthCallbackSearchKeys = [
   "vanillaIntegrity",
   "vueIntegrity",
   "svelteIntegrity",
+  "remoteCrossOrigin",
+  "remotePublicPath",
+  "widgetCrossOrigin",
+  "vanillaCrossOrigin",
+  "vueCrossOrigin",
+  "svelteCrossOrigin",
 ];
 
 function remoteOAuthCallbackUrl() {
@@ -292,6 +299,7 @@ function RemoteProviderAuth({ backendOrigin }) {
 }
 
 export default function RemotePanel({ backendOrigin }) {
+  configureRemotePublicPath();
   useRemoteHmrUpdate();
 
   const [profile, setProfile] = useState("loading remote profile");
@@ -391,7 +399,7 @@ export default function RemotePanel({ backendOrigin }) {
       </section>
       <WidgetErrorBoundary>
         <Suspense fallback={<p id="mf-widget-fallback">loading widget federation panel</p>}>
-          <WidgetBadge backendOrigin={backendOrigin} />
+          <RemoteWidgetBoundary backendOrigin={backendOrigin} />
         </Suspense>
       </WidgetErrorBoundary>
       {portalHost

@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   asyncRuntimeConfigSecret,
   backendUrl,
@@ -11,15 +12,18 @@ import {
   currentWidgetCopy,
   ensureInspectorOff,
   ensureInspectorOn,
+  hostDevUrl,
   hostAppSocketMessage,
   hostHmrPath,
   hostPort,
   hostUrl,
   minimizeOverlayChat,
+  nextHostCopy,
   remoteRuntimeUrl,
   runtimeConfigFailureSecret,
   runtimeConfigSecret,
   selectAndAssertFresh,
+  selectIframeAndAssertFresh,
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
   svelteRuntimeUrl,
@@ -31,6 +35,11 @@ import {
 const port = Number(process.argv[2] ?? "55555");
 const runtimeConfigDelayMs = Number(process.env.RUNTIME_CONFIG_JSON_DELAY_MS ?? "0");
 const page = await connectPreview(port);
+const hostCopyPath = new URL("../host/src/copy.js", import.meta.url);
+const hostStylesPath = new URL("../host/src/styles.css", import.meta.url);
+const originalHostCopy = readFileSync(hostCopyPath, "utf8");
+const originalHostStyles = readFileSync(hostStylesPath, "utf8");
+let hostSourceEdited = false;
 const expectedRuntimeConfigJsonUrl = `${hostUrl}/mf-runtime-config.json`;
 const expectedEntryUrls = {
   remoteFederation: `${remoteRuntimeUrl}/remoteEntry.js`,
@@ -39,11 +48,51 @@ const expectedEntryUrls = {
   vueFederation: `${vueRuntimeUrl}/remoteEntry.js`,
   widgetFederation: `${widgetRuntimeUrl}/remoteEntry.js`,
 };
+const hostCopyKeys = [
+  "heading",
+  "action",
+  "duplicateFirst",
+  "duplicateSecond",
+  "generatedAction",
+  "iframeAction",
+  "crossOriginFrameLabel",
+  "callbackAction",
+  "routeHeading",
+  "routeAction",
+];
 
 if (runtimeConfigDelayMs <= 0) {
   page.close();
   throw new Error("runtime config delay smoke requires RUNTIME_CONFIG_JSON_DELAY_MS > 0");
 }
+
+function replaceRequired(source, from, to, label) {
+  if (!source.includes(from)) throw new Error(`Fixture source did not contain ${label}: ${from}`);
+  return source.replaceAll(from, to);
+}
+
+function writeUpdatedHostSource() {
+  let nextCopy = originalHostCopy;
+  for (const key of hostCopyKeys) {
+    nextCopy = replaceRequired(nextCopy, currentHostCopy[key], nextHostCopy[key], `host copy ${key}`);
+  }
+  let nextStyles = originalHostStyles;
+  nextStyles = replaceRequired(nextStyles, "#f0f6f1", "#f7f2eb", "host root background");
+  nextStyles = replaceRequired(nextStyles, "#6f4b42", "#455e65", "host panel border");
+
+  hostSourceEdited = true;
+  writeFileSync(hostCopyPath, nextCopy);
+  writeFileSync(hostStylesPath, nextStyles);
+}
+
+function restoreHostSource() {
+  if (!hostSourceEdited) return;
+  writeFileSync(hostCopyPath, originalHostCopy);
+  writeFileSync(hostStylesPath, originalHostStyles);
+  hostSourceEdited = false;
+}
+
+process.on("exit", restoreHostSource);
 
 function summarizeNetwork(events) {
   return events
@@ -124,10 +173,28 @@ async function waitForResolvedSurfaces() {
   );
 }
 
+async function waitForHostCopy(expectedHost) {
+  await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(expectedHost.heading)}`, 20000);
+  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(expectedHost.action)}`, 20000);
+  await page.waitFor(
+    `document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText === ${JSON.stringify(expectedHost.iframeAction)}`,
+    20000
+  );
+  await page.waitFor(
+    `getComputedStyle(document.documentElement).backgroundColor === ${JSON.stringify(expectedHost.rootBackground)}`,
+    20000
+  );
+  await page.waitFor(
+    `getComputedStyle(document.querySelector(".host-panel")).borderTopColor === ${JSON.stringify(expectedHost.hostPanelBorder)}`,
+    20000
+  );
+}
+
 async function readRuntime() {
   return await page.evaluate(`(() => {
     const scriptCount = (scope) => document.querySelectorAll("script[data-dynamic-federation-remote='" + scope + "']").length;
     const sameOriginFrameDocument = document.querySelector("#mf-same-origin-frame")?.contentDocument;
+    const hostPanel = document.querySelector(".host-panel");
     return {
       bodyHasAsyncRuntimeConfigSecret: document.body.innerText.includes(${JSON.stringify(asyncRuntimeConfigSecret)}),
       bodyHasBackendSecret: document.body.innerText.includes("backend-secret-federation"),
@@ -141,17 +208,22 @@ async function readRuntime() {
       hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
       hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
       hostHeading: document.querySelector("#mf-host-heading")?.innerText,
+      hostPanelBorder: hostPanel ? getComputedStyle(hostPanel).borderTopColor : "",
       overlayPresent: Boolean(document.querySelector("enhance-overlay")),
+      performanceTimeOrigin: performance.timeOrigin,
       queryRemoteParams: ["remote", "widget", "vanilla", "vue", "svelte"].filter((key) => new URL(location.href).searchParams.has(key)),
+      reloadMarker: window.__enhanceRuntimeConfigDelayHmrMarker || null,
       remoteAction: document.querySelector("#mf-remote-action")?.innerText,
       remoteFallback: document.querySelector("#mf-remote-fallback")?.innerText,
       remoteLoads: window.__mfRemoteLoads || [],
       remotePanelPresent: Boolean(document.querySelector("#mf-remote-panel")),
       remoteScriptCount: scriptCount("remoteFederation"),
       remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
+      rootBackground: getComputedStyle(document.documentElement).backgroundColor,
       runtimeConfig: window.__MF_RUNTIME_CONFIG__ || null,
       runtimeConfigEndpoint: window.__MF_RUNTIME_CONFIG_ENDPOINT__ || "",
       runtimeConfigResolvedAt: window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ || null,
+      sameOriginIframeAction: sameOriginFrameDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText,
       sameOriginIframeBackend: sameOriginFrameDocument?.querySelector("#mf-same-origin-iframe-backend")?.innerText,
       svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
       svelteFallback: document.querySelector("#mf-svelte-fallback")?.innerText,
@@ -178,9 +250,11 @@ async function readRuntime() {
   })()`);
 }
 
-function assertSharedRuntime(runtime, label) {
+function assertSharedRuntime(runtime, label, expectedHost = currentHostCopy, options = {}) {
+  const checkCss = options.checkCss !== false;
+  const checkIframeAction = options.checkIframeAction !== false;
   if (
-    !runtime.title.startsWith(`Webpack Module Federation Smoke ${hostPort}`) ||
+    !runtime.title.includes(String(hostPort)) ||
     !runtime.title.endsWith("Module Federation Host Smoke")
   ) {
     throw new Error(`Unexpected title during ${label}: ${runtime.title}`);
@@ -200,19 +274,29 @@ function assertSharedRuntime(runtime, label) {
   if (runtime.queryRemoteParams.length > 0) {
     throw new Error(`Delayed runtime config smoke used remote URL query params during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (runtime.hostAction !== currentHostCopy.action || runtime.hostBackendProfile !== "real backend federation host profile") {
+  if (
+    runtime.hostAction !== expectedHost.action ||
+    runtime.hostHeading !== expectedHost.heading ||
+    runtime.hostBackendProfile !== "real backend federation host profile"
+  ) {
     throw new Error(`Host did not stay usable during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (checkCss && (runtime.rootBackground !== expectedHost.rootBackground || runtime.hostPanelBorder !== expectedHost.hostPanelBorder)) {
+    throw new Error(`Host CSS did not match expected state during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (runtime.hostBackendSocket !== "real backend federation websocket" || runtime.hostAppSocketMessage !== hostAppSocketMessage) {
     throw new Error(`Host sockets did not stay usable during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
-  if (runtime.sameOriginIframeBackend !== "real backend federation iframe profile") {
+  if (
+    (checkIframeAction && runtime.sameOriginIframeAction !== expectedHost.iframeAction) ||
+    runtime.sameOriginIframeBackend !== expectedHost.iframeBackend
+  ) {
     throw new Error(`Same-origin iframe backend did not stay usable during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
 }
 
 function assertPendingRuntime(runtime, network) {
-  assertSharedRuntime(runtime, "pending");
+  assertSharedRuntime(runtime, "pending", currentHostCopy, { checkCss: false, checkIframeAction: false });
   if (runtime.runtimeConfig?.source !== "host-runtime-config-endpoint" || runtime.runtimeConfig?.pending !== true) {
     throw new Error(`Runtime config endpoint marker missing while pending: ${JSON.stringify(runtime, null, 2)}`);
   }
@@ -242,8 +326,8 @@ function assertPendingRuntime(runtime, network) {
   assertSocketBoundaries(network, "pending");
 }
 
-function assertResolvedRuntime(runtime, network) {
-  assertSharedRuntime(runtime, "resolved");
+function assertResolvedState(runtime, label, expectedHost = currentHostCopy) {
+  assertSharedRuntime(runtime, label, expectedHost);
   if (runtime.runtimeConfig?.source !== "host-runtime-config-json") {
     throw new Error(`Runtime config JSON did not resolve: ${JSON.stringify(runtime, null, 2)}`);
   }
@@ -257,28 +341,46 @@ function assertResolvedRuntime(runtime, network) {
     }
   }
   const loadedRemotes = [
-    ["remoteFederation", "remote", runtime.remoteAction, currentRemoteCopy.action, runtime.remoteLoads, runtime.remoteScriptSrc],
-    ["widgetFederation", "widget", runtime.widgetAction, currentWidgetCopy.action, runtime.widgetLoads, runtime.widgetScriptSrc],
-    ["vanillaFederation", "vanilla", runtime.vanillaAction, currentVanillaCopy.action, runtime.vanillaLoads, runtime.vanillaScriptSrc],
-    ["vueFederation", "vue", runtime.vueAction, currentVueCopy.action, runtime.vueLoads, runtime.vueScriptSrc],
-    ["svelteFederation", "svelte", runtime.svelteAction, currentSvelteCopy.action, runtime.svelteLoads, runtime.svelteScriptSrc],
+    ["remoteFederation", "remote", runtime.remoteAction, currentRemoteCopy.action, runtime.remoteLoads, runtime.remoteScriptSrc, runtime.remoteScriptCount],
+    ["widgetFederation", "widget", runtime.widgetAction, currentWidgetCopy.action, runtime.widgetLoads, runtime.widgetScriptSrc, runtime.widgetScriptCount],
+    ["vanillaFederation", "vanilla", runtime.vanillaAction, currentVanillaCopy.action, runtime.vanillaLoads, runtime.vanillaScriptSrc, runtime.vanillaScriptCount],
+    ["vueFederation", "vue", runtime.vueAction, currentVueCopy.action, runtime.vueLoads, runtime.vueScriptSrc, runtime.vueScriptCount],
+    ["svelteFederation", "svelte", runtime.svelteAction, currentSvelteCopy.action, runtime.svelteLoads, runtime.svelteScriptSrc, runtime.svelteScriptCount],
   ];
-  for (const [scope, name, actualText, expectedText, loads, scriptSrc] of loadedRemotes) {
+  for (const [scope, name, actualText, expectedText, loads, scriptSrc, scriptCount] of loadedRemotes) {
     const expectedUrl = expectedEntryUrls[scope];
-    if (actualText !== expectedText || scriptSrc !== expectedUrl) {
+    if (actualText !== expectedText || scriptSrc !== expectedUrl || scriptCount !== 1) {
       throw new Error(`Delayed runtime config ${name} render/script mismatch: ${JSON.stringify(runtime, null, 2)}`);
     }
     if (!loads.some((load) => load.status === "loaded" && load.url === expectedUrl && load.at >= runtime.runtimeConfigResolvedAt)) {
       throw new Error(`Delayed runtime config ${name} load missing or predated config resolution: ${JSON.stringify(runtime, null, 2)}`);
     }
-    if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === expectedUrl)) {
-      throw new Error(`Delayed runtime config ${name} remoteEntry response missing: ${JSON.stringify(network, null, 2)}`);
+  }
+}
+
+function assertResolvedRuntime(runtime, network) {
+  assertResolvedState(runtime, "resolved");
+  for (const [scope, url] of Object.entries(expectedEntryUrls)) {
+    if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === url)) {
+      throw new Error(`Delayed runtime config ${scope} remoteEntry response missing: ${JSON.stringify(network, null, 2)}`);
     }
   }
   if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url === expectedRuntimeConfigJsonUrl)) {
     throw new Error(`Runtime config JSON 200 response missing after delay: ${JSON.stringify(network, null, 2)}`);
   }
   assertSocketBoundaries(network, "resolved");
+}
+
+function assertHostHotUpdateNetwork(network, label) {
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url?.includes("hot-update"))) {
+    throw new Error(`Host hot-update response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostUrl}/`))) {
+    throw new Error(`Host hot-update did not use browser URL ${hostUrl} during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (hostUrl !== hostDevUrl && network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostDevUrl}/`))) {
+    throw new Error(`Production-hijack host hot-update escaped to editable dev URL ${hostDevUrl} during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
 }
 
 function assertSocketBoundaries(network, label) {
@@ -335,38 +437,105 @@ async function selectResolvedSurfaces() {
   return selections;
 }
 
-await navigateToDelayedRoute();
-const eventCursor = page.events.length;
-const session = await startFreshOverlaySession(page, { name: "runtime-config-delay" });
-await waitForPendingSurfaces();
-await new Promise((resolve) => setTimeout(resolve, 250));
-const pendingRuntime = await readRuntime();
-const pendingNetwork = summarizeNetwork(page.events.slice(eventCursor));
-assertPendingRuntime(pendingRuntime, pendingNetwork);
-const pendingSelections = await selectPendingSurfaces();
+async function applyHostHmrEditAndRestore() {
+  await ensureInspectorOff(page);
+  const markerToken = `runtime-config-delay-hmr-${Date.now()}`;
+  await page.evaluate(`window.__enhanceRuntimeConfigDelayHmrMarker = {
+    token: ${JSON.stringify(markerToken)},
+    timeOrigin: performance.timeOrigin
+  }`);
+  const timeOrigin = await page.evaluate("performance.timeOrigin");
 
-await waitForResolvedSurfaces();
-await new Promise((resolve) => setTimeout(resolve, 500));
-const resolvedRuntime = await readRuntime();
-const resolvedNetwork = summarizeNetwork(page.events.slice(eventCursor));
-assertResolvedRuntime(resolvedRuntime, resolvedNetwork);
-const resolvedSelections = await selectResolvedSurfaces();
+  const editCursor = page.events.length;
+  writeUpdatedHostSource();
+  await waitForHostCopy(nextHostCopy);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  const editRuntime = await readRuntime();
+  const editNetwork = summarizeNetwork(page.events.slice(editCursor));
+  assertResolvedState(editRuntime, "host HMR edit", nextHostCopy);
+  assertHostHotUpdateNetwork(editNetwork, "host HMR edit");
+  if (editRuntime.performanceTimeOrigin !== timeOrigin || editRuntime.reloadMarker?.token !== markerToken) {
+    throw new Error(`Unexpected reload during delayed runtime config host edit: ${JSON.stringify({ editRuntime, timeOrigin, markerToken }, null, 2)}`);
+  }
 
-page.close();
-console.log(
-  JSON.stringify(
-    {
-      expectedEntryUrls,
-      pendingNetworkEvents: pendingNetwork.length,
-      pendingRuntime,
-      pendingSelections: pendingSelections.length,
-      resolvedNetworkEvents: resolvedNetwork.length,
-      resolvedRuntime,
-      resolvedSelections: resolvedSelections.length,
-      runtimeConfigDelayMs,
-      session,
-    },
-    null,
-    2
-  )
-);
+  await clearComposer(page);
+  await ensureInspectorOn(page);
+  await minimizeOverlayChat(page);
+  const editSelections = [
+    await selectAndAssertFresh(page, { selector: "#mf-host-heading", expectedText: nextHostCopy.heading }),
+    await selectAndAssertFresh(page, { selector: "#mf-host-action", expectedText: nextHostCopy.action }),
+    await selectIframeAndAssertFresh(page, {
+      frameSelector: "#mf-same-origin-frame",
+      selector: "#mf-same-origin-iframe-action",
+      expectedText: nextHostCopy.iframeAction,
+    }),
+  ];
+  await ensureInspectorOff(page);
+
+  const restoreCursor = page.events.length;
+  restoreHostSource();
+  await waitForHostCopy(currentHostCopy);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  const restoreRuntime = await readRuntime();
+  const restoreNetwork = summarizeNetwork(page.events.slice(restoreCursor));
+  assertResolvedState(restoreRuntime, "host HMR restore", currentHostCopy);
+  assertHostHotUpdateNetwork(restoreNetwork, "host HMR restore");
+  if (restoreRuntime.performanceTimeOrigin !== timeOrigin || restoreRuntime.reloadMarker?.token !== markerToken) {
+    throw new Error(
+      `Unexpected reload during delayed runtime config host restore: ${JSON.stringify({ restoreRuntime, timeOrigin, markerToken }, null, 2)}`
+    );
+  }
+
+  return {
+    editNetworkEvents: editNetwork.length,
+    editRuntime,
+    editSelections: editSelections.length,
+    markerToken,
+    restoreNetworkEvents: restoreNetwork.length,
+    restoreRuntime,
+    timeOrigin,
+  };
+}
+
+try {
+  await navigateToDelayedRoute();
+  const eventCursor = page.events.length;
+  const session = await startFreshOverlaySession(page, { name: "runtime-config-delay" });
+  await waitForPendingSurfaces();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const pendingRuntime = await readRuntime();
+  const pendingNetwork = summarizeNetwork(page.events.slice(eventCursor));
+  assertPendingRuntime(pendingRuntime, pendingNetwork);
+  const pendingSelections = await selectPendingSurfaces();
+
+  await waitForResolvedSurfaces();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const resolvedRuntime = await readRuntime();
+  const resolvedNetwork = summarizeNetwork(page.events.slice(eventCursor));
+  assertResolvedRuntime(resolvedRuntime, resolvedNetwork);
+  const resolvedSelections = await selectResolvedSurfaces();
+  const hostHmr = await applyHostHmrEditAndRestore();
+
+  page.close();
+  console.log(
+    JSON.stringify(
+      {
+        expectedEntryUrls,
+        hostHmr,
+        pendingNetworkEvents: pendingNetwork.length,
+        pendingRuntime,
+        pendingSelections: pendingSelections.length,
+        resolvedNetworkEvents: resolvedNetwork.length,
+        resolvedRuntime,
+        resolvedSelections: resolvedSelections.length,
+        runtimeConfigDelayMs,
+        session,
+      },
+      null,
+      2
+    )
+  );
+} finally {
+  restoreHostSource();
+  page.close();
+}

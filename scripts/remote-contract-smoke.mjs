@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   backendUrl,
+  browserPort,
   clearComposer,
   clickAt,
   connectPreview,
@@ -11,6 +14,10 @@ import {
   currentWidgetCopy,
   ensureInspectorOff,
   ensureInspectorOn,
+  hostHmrPath,
+  hostPort,
+  hostSourceMapSecret,
+  hostUrl,
   minimizeOverlayChat,
   nextHostCopy,
   nextRemoteCopy,
@@ -19,19 +26,36 @@ import {
   nextVueCopy,
   nextWidgetCopy,
   remoteLoopbackUrl,
+  remotePort,
+  remoteSourceMapSecret,
   selectAndAssertFresh,
   selectShadowAndAssertFresh,
   startFreshOverlaySession,
+  storeSummary,
   svelteLoopbackUrl,
   targetRect,
   vanillaLoopbackBaseUrl,
   vueLoopbackUrl,
   widgetLoopbackUrl,
+  widgetPort,
+  widgetSourceMapSecret,
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const mode = process.argv[3] ?? "missing";
+const productionHijackRemoteContract = process.env.PRODUCTION_HIJACK_REMOTE_CONTRACT === "1";
+const hostCopyPath = new URL("../host/src/copy.js", import.meta.url);
+const remoteCopyPath = new URL("../remote/src/copy.js", import.meta.url);
+const originalHostCopy = readFileSync(hostCopyPath, "utf8");
+const originalRemoteCopy = readFileSync(remoteCopyPath, "utf8");
 const page = await connectPreview(port);
+
+if (productionHijackRemoteContract) {
+  process.on("exit", () => {
+    restoreHostSource();
+    restoreRemoteSource();
+  });
+}
 
 const hostCopyOptions = [currentHostCopy, nextHostCopy];
 const remoteCopyOptions = [currentRemoteCopy, nextRemoteCopy];
@@ -42,6 +66,121 @@ const svelteCopyOptions = [currentSvelteCopy, nextSvelteCopy];
 
 function matchingCopy(options, heading) {
   return options.find((copy) => copy.heading === heading);
+}
+
+function hash(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function replaceRequired(source, from, to, label) {
+  if (!source.includes(from)) throw new Error(`Fixture source did not contain ${label}: ${from}`);
+  return source.replaceAll(from, to);
+}
+
+function appendCacheBust(url, key) {
+  const next = new URL(url);
+  next.searchParams.set(key, String(Date.now()));
+  return next.toString();
+}
+
+function scriptSources(html) {
+  const sources = [];
+  const scriptPattern = /<script\b[^>]*\bsrc=(["'])(.*?)\1/gi;
+  for (const match of html.matchAll(scriptPattern)) {
+    sources.push(new URL(match[2], hostUrl).toString());
+  }
+  return sources;
+}
+
+async function fetchRawProductionHostControl() {
+  const response = await fetch(appendCacheBust(`${hostUrl}/`, "raw-remote-contract-control"), { cache: "no-store" });
+  const html = await response.text();
+  if (!response.ok) throw new Error(`Raw production host returned ${response.status}: ${html.slice(0, 300)}`);
+  if (!html.includes("Module Federation Host Smoke")) {
+    throw new Error(`Raw production host did not serve the host HTML: ${html.slice(0, 300)}`);
+  }
+
+  const scripts = [];
+  for (const src of scriptSources(html)) {
+    const scriptResponse = await fetch(appendCacheBust(src, "raw-remote-contract-script-control"), { cache: "no-store" });
+    const body = await scriptResponse.text();
+    scripts.push({
+      hash: hash(body),
+      hasUpdatedHostHeading: body.includes(nextHostCopy.heading),
+      status: scriptResponse.status,
+      url: src,
+    });
+  }
+
+  return { htmlHash: hash(html), scripts, status: response.status, url: response.url };
+}
+
+function assertRawHostUnchanged(before, after, label) {
+  const beforeHashes = before.scripts.map((script) => script.hash).sort();
+  const afterHashes = after.scripts.map((script) => script.hash).sort();
+  if (before.htmlHash !== after.htmlHash || beforeHashes.length === 0 || JSON.stringify(beforeHashes) !== JSON.stringify(afterHashes)) {
+    throw new Error(`Raw production host changed during ${label}: ${JSON.stringify({ after, before }, null, 2)}`);
+  }
+  if (after.scripts.some((script) => script.hasUpdatedHostHeading)) {
+    throw new Error(`Raw production host included editable host copy during ${label}: ${JSON.stringify(after, null, 2)}`);
+  }
+}
+
+function writeUpdatedHostSource() {
+  let next = originalHostCopy;
+  next = replaceRequired(next, currentHostCopy.heading, nextHostCopy.heading, "host heading");
+  next = replaceRequired(next, currentHostCopy.action, nextHostCopy.action, "host action");
+  writeFileSync(hostCopyPath, next);
+}
+
+function restoreHostSource() {
+  writeFileSync(hostCopyPath, originalHostCopy);
+}
+
+function writeUpdatedRemoteSource() {
+  let next = originalRemoteCopy;
+  next = replaceRequired(next, currentRemoteCopy.heading, nextRemoteCopy.heading, "remote heading");
+  next = replaceRequired(next, currentRemoteCopy.action, nextRemoteCopy.action, "remote action");
+  writeFileSync(remoteCopyPath, next);
+}
+
+function restoreRemoteSource() {
+  writeFileSync(remoteCopyPath, originalRemoteCopy);
+}
+
+function assertProductionHostHmr(network, label) {
+  if (
+    !network.some(
+      (event) =>
+        event.method === "Network.webSocketCreated" && event.url.includes("desktop.enhancelabs.ai") && event.url.includes(hostHmrPath)
+    )
+  ) {
+    throw new Error(`Host HMR socket was not bridged during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && (event.url.includes(`:${browserPort}`) || event.url.includes(`:${hostPort}`)))) {
+    throw new Error(`Host hot-update request was missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+}
+
+function assertProductionRemoteHmr(network, label) {
+  if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes(`:${remotePort}/ws`))) {
+    throw new Error(`Remote HMR socket was not direct during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && event.url.includes(`:${remotePort}`))) {
+    throw new Error(`Remote hot-update request was missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (network.some((event) => event.method === "Network.webSocketCreated" && event.url.includes("desktop.enhancelabs.ai") && event.url.includes(`:${remotePort}`))) {
+    throw new Error(`Remote HMR socket was incorrectly bridged during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+}
+
+async function assertSelectedXmlNoSentinels(label) {
+  const store = await storeSummary(page);
+  for (const sentinel of [hostSourceMapSecret, remoteSourceMapSecret, widgetSourceMapSecret]) {
+    if (store.allXml.includes(sentinel)) {
+      throw new Error(`Selected XML leaked ${sentinel} during ${label}: ${JSON.stringify(store, null, 2)}`);
+    }
+  }
 }
 
 function summarizeNetwork(events) {
@@ -269,18 +408,30 @@ function assertRecoveredRuntime(runtime, network) {
 }
 
 if (mode === "missing") {
+  const rawHostBefore = productionHijackRemoteContract ? await fetchRawProductionHostControl() : null;
   await setFederationParamsAndReload();
   await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
   await waitForSurvivingSurfaces();
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  const runtime = await readRuntime();
-  const network = summarizeNetwork(page.events);
-  const expected = assertMissingExposeRuntime(runtime, network);
+  let runtime = await readRuntime();
+  let network = summarizeNetwork(page.events);
+  let expected = assertMissingExposeRuntime(runtime, network);
 
   await startFreshOverlaySession(page, { name: "remote-contract-missing" });
   await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
   await waitForSurvivingSurfaces();
+  if (productionHijackRemoteContract) {
+    writeUpdatedHostSource();
+    await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(nextHostCopy.action)}`, 30000);
+    const rawHostAfterEdit = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterEdit, "missing exposed module host edit");
+    runtime = await readRuntime();
+    network = summarizeNetwork(page.events);
+    expected = assertMissingExposeRuntime(runtime, network);
+    assertProductionHostHmr(network, "missing exposed module host edit");
+  }
   await clearComposer(page);
   await ensureInspectorOn(page);
   await minimizeOverlayChat(page);
@@ -305,21 +456,57 @@ if (mode === "missing") {
     })
   );
   await ensureInspectorOff(page);
+  if (productionHijackRemoteContract) {
+    await assertSelectedXmlNoSentinels("missing exposed module production-hijack");
+    restoreHostSource();
+    await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(currentHostCopy.action)}`, 30000);
+    const rawHostAfterRestore = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterRestore, "missing exposed module host restore");
+  }
   page.close();
-  console.log(JSON.stringify({ runtime, selections: selections.length, networkEvents: network.length }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        browserPort,
+        hostPort,
+        mode,
+        networkEvents: network.length,
+        productionHijackRemoteContract,
+        remotePort,
+        runtime,
+        selections: selections.length,
+        widgetPort,
+      },
+      null,
+      2
+    )
+  );
 } else if (mode === "wrong-export") {
+  const rawHostBefore = productionHijackRemoteContract ? await fetchRawProductionHostControl() : null;
   await setFederationParamsAndReload();
   await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
   await waitForSurvivingSurfaces();
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  const runtime = await readRuntime();
-  const network = summarizeNetwork(page.events);
-  const expected = assertWrongExportRuntime(runtime, network);
+  let runtime = await readRuntime();
+  let network = summarizeNetwork(page.events);
+  let expected = assertWrongExportRuntime(runtime, network);
 
   await startFreshOverlaySession(page, { name: "remote-contract-wrong-export" });
   await page.waitFor(`document.querySelector("#mf-remote-error-action")?.innerText === "Reload remote"`, 25000);
   await waitForSurvivingSurfaces();
+  if (productionHijackRemoteContract) {
+    writeUpdatedHostSource();
+    await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(nextHostCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(nextHostCopy.action)}`, 30000);
+    const rawHostAfterEdit = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterEdit, "wrong export host edit");
+    runtime = await readRuntime();
+    network = summarizeNetwork(page.events);
+    expected = assertWrongExportRuntime(runtime, network);
+    assertProductionHostHmr(network, "wrong export host edit");
+  }
   await clearComposer(page);
   await ensureInspectorOn(page);
   await minimizeOverlayChat(page);
@@ -344,9 +531,34 @@ if (mode === "missing") {
     })
   );
   await ensureInspectorOff(page);
+  if (productionHijackRemoteContract) {
+    await assertSelectedXmlNoSentinels("wrong export production-hijack");
+    restoreHostSource();
+    await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(currentHostCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(currentHostCopy.action)}`, 30000);
+    const rawHostAfterRestore = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterRestore, "wrong export host restore");
+  }
   page.close();
-  console.log(JSON.stringify({ runtime, selections: selections.length, networkEvents: network.length }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        browserPort,
+        hostPort,
+        mode,
+        networkEvents: network.length,
+        productionHijackRemoteContract,
+        remotePort,
+        runtime,
+        selections: selections.length,
+        widgetPort,
+      },
+      null,
+      2
+    )
+  );
 } else if (mode === "recover") {
+  const rawHostBefore = productionHijackRemoteContract ? await fetchRawProductionHostControl() : null;
   const action = await targetRect(page, "#mf-remote-error-action");
   if (action) await clickAt(page, action.center.x, action.center.y);
   else await setFederationParamsAndReload();
@@ -386,23 +598,60 @@ if (mode === "missing") {
     return heading === ${JSON.stringify(currentWidgetCopy.heading)} || heading === ${JSON.stringify(nextWidgetCopy.heading)};
   })()`, 25000);
   await waitForSurvivingSurfaces();
+  if (productionHijackRemoteContract) {
+    writeUpdatedRemoteSource();
+    await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(nextRemoteCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-remote-action")?.innerText === ${JSON.stringify(nextRemoteCopy.action)}`, 30000);
+    const rawHostAfterRemoteEdit = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterRemoteEdit, "remote contract recovery remote edit");
+  }
+  const runtimeAfterEdit = await readRuntime();
+  const networkAfterEdit = summarizeNetwork(page.events);
+  const expectedAfterEdit = assertRecoveredRuntime(runtimeAfterEdit, networkAfterEdit);
+  if (productionHijackRemoteContract) {
+    assertProductionRemoteHmr(networkAfterEdit, "remote contract recovery remote edit");
+  }
   await clearComposer(page);
   await ensureInspectorOn(page);
   await minimizeOverlayChat(page);
   const selections = [];
-  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-action", expectedText: expected.expectedRemote.action }));
-  selections.push(await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expected.expectedWidget.action }));
-  selections.push(await selectAndAssertFresh(page, { selector: "#mf-widget-worker-result", expectedText: expected.expectedWidget.workerResult }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-remote-action", expectedText: expectedAfterEdit.expectedRemote.action }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-widget-action", expectedText: expectedAfterEdit.expectedWidget.action }));
+  selections.push(await selectAndAssertFresh(page, { selector: "#mf-widget-worker-result", expectedText: expectedAfterEdit.expectedWidget.workerResult }));
   selections.push(
     await selectShadowAndAssertFresh(page, {
       hostSelector: "#mf-widget-shadow-host",
       selector: "#mf-widget-shadow-action",
-      expectedText: expected.expectedWidget.shadowAction,
+      expectedText: expectedAfterEdit.expectedWidget.shadowAction,
     })
   );
   await ensureInspectorOff(page);
+  if (productionHijackRemoteContract) {
+    await assertSelectedXmlNoSentinels("remote contract production-hijack recovery");
+    restoreRemoteSource();
+    await page.waitFor(`document.querySelector("#mf-remote-heading")?.innerText === ${JSON.stringify(currentRemoteCopy.heading)}`, 30000);
+    await page.waitFor(`document.querySelector("#mf-remote-action")?.innerText === ${JSON.stringify(currentRemoteCopy.action)}`, 30000);
+    const rawHostAfterRestore = await fetchRawProductionHostControl();
+    assertRawHostUnchanged(rawHostBefore, rawHostAfterRestore, "remote contract recovery remote restore");
+  }
   page.close();
-  console.log(JSON.stringify({ runtime, selections: selections.length, networkEvents: network.length }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        browserPort,
+        hostPort,
+        mode,
+        networkEvents: networkAfterEdit.length,
+        productionHijackRemoteContract,
+        remotePort,
+        runtime: runtimeAfterEdit,
+        selections: selections.length,
+        widgetPort,
+      },
+      null,
+      2
+    )
+  );
 } else {
   page.close();
   throw new Error(`Unknown remote-contract mode ${mode}`);

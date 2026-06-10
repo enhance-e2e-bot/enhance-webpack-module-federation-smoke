@@ -1,0 +1,53 @@
+body {
+  margin: 0;
+  background: #f4f7fb;
+  color: #151f2e;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.shell {
+  display: grid;
+  gap: 18px;
+  margin: 0 auto;
+  max-width: 900px;
+  padding: 40px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.panel {
+  border: 2px solid #315b87;
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.remote-error-panel {
+  background: #fff7ed;
+  border: 2px solid #9b5b39;
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.remote-error-panel h2 {
+  margin-top: 0;
+}
+
+.remote-error-panel p {
+  overflow-wrap: anywhere;
+}
+
+button {
+  background: #1d3d60;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 12px;
+}

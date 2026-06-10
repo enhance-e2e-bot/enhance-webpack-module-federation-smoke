@@ -22,6 +22,21 @@
   margin: 0;
 }
 
+.widget-provider-panel {
+  border: 2px solid #71586f;
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.widget-provider-panel iframe {
+  border: 1px solid #cbd5df;
+  border-radius: 6px;
+  height: 96px;
+  width: 100%;
+}
+
 #mf-widget-asset {
   background: #f8fafc;
   border: 1px solid #ccd5df;

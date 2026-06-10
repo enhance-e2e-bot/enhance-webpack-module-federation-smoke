@@ -7,5 +7,8 @@ export const widgetCopy = {
   portalAction: "Precise federation widget portal action 2026-06-05",
   workerResult: "Precise federation widget worker result 2026-06-05",
   lazyMetric: "Precise federation widget lazy metric 2026-06-05",
+  providerAction: "Precise federation widget provider action 2026-06-06",
+  providerFrameLabel: "Widget federation provider iframe",
+  providerPopupOpen: "Precise federation widget provider popup open 2026-06-06",
   shadowAction: "Precise federation widget shadow action 2026-06-05",
 };

@@ -5,6 +5,7 @@ import {
   backendVanillaShadowSecret,
   backendWidgetSecret,
   backendWidgetWorkerSecret,
+  browserPort,
   connectPreview,
   currentRemoteCopy,
   currentVanillaCopy,
@@ -203,7 +204,8 @@ const runtime = await page.evaluate(`(() => {
 })()`);
 const network = summarizeNetwork(page.events);
 
-if (!runtime.title.includes(`Webpack Module Federation Smoke ${hostPort}`) || !runtime.title.includes("Vanilla Module Federation Host Smoke")) {
+const expectedTitlePortText = browserPort === hostPort ? String(hostPort) : `${browserPort}->${hostPort}`;
+if (!runtime.title.includes(expectedTitlePortText) || !runtime.title.includes("Vanilla Module Federation Host Smoke")) {
   throw new Error(`Unexpected vanilla host title: ${JSON.stringify(runtime, null, 2)}`);
 }
 if (runtime.hostHeading !== expectedHost.heading) throw new Error(`Vanilla host heading mismatch: ${JSON.stringify(runtime, null, 2)}`);

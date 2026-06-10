@@ -8,6 +8,8 @@ export const vanillaHmrHost = process.env.VANILLA_HMR_HOST;
 export const vueHmrHost = process.env.VUE_HMR_HOST;
 export const svelteHmrHost = process.env.SVELTE_HMR_HOST;
 export const hostPort = Number(process.env.HOST_PORT ?? "4577");
+export const browserPort = Number(process.env.BROWSER_PORT ?? process.env.HOST_URL_PORT ?? hostPort);
+export const cdnPort = Number(process.env.CDN_PORT ?? "4583");
 export const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 export const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 export const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
@@ -19,7 +21,11 @@ export const widgetRuntimeHost = process.env.WIDGET_RUNTIME_HOST;
 export const vanillaRuntimeHost = process.env.VANILLA_RUNTIME_HOST;
 export const vueRuntimeHost = process.env.VUE_RUNTIME_HOST;
 export const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST;
-export const hostUrl = `http://localhost:${hostPort}`;
+export const browserHost = process.env.BROWSER_HOST ?? "localhost";
+export const hostDevHost = process.env.HOST_DEV_HOST ?? "localhost";
+export const hostUrl = httpUrlForHost(browserHost, browserPort);
+export const hostDevUrl = httpUrlForHost(hostDevHost, hostPort);
+export const cdnUrl = `http://localhost:${cdnPort}`;
 export const remoteUrl = `http://localhost:${remotePort}`;
 export const remoteLoopbackUrl = `http://127.0.0.1:${remotePort}`;
 export const remoteIpv6Url = httpUrlForHost("::1", remotePort);
@@ -76,6 +82,7 @@ export const oauthCodeSecret = `federation-secret-code-${backendPort}`;
 export const oauthClientSecret = `federation-client-secret-${backendPort}`;
 export const oauthAccessTokenSecret = `federation-access-token-${backendPort}`;
 export const providerFrameClientSecret = `federation-provider-frame-client-secret-${backendPort}`;
+export const widgetProviderFrameClientSecret = `federation-widget-provider-frame-client-secret-${backendPort}`;
 export const runtimeConfigSecret = "runtime-config-secret-federation-durable";
 export const asyncRuntimeConfigSecret = "async-runtime-config-secret-federation-durable";
 export const runtimeConfigFailureSecret = "runtime-config-failure-secret-federation-durable";
@@ -111,6 +118,7 @@ export const currentHostCopy = {
   duplicateFirst: "Steady federation host duplicate first 2026-06-05",
   duplicateSecond: "Steady federation host duplicate second 2026-06-05",
   generatedAction: "Steady federation host generated action 2026-06-05",
+  serviceWorkerAction: "Steady federation host service worker action 2026-06-06",
   iframeAction: "Steady federation same-origin iframe action 2026-06-05",
   iframeBackend: "real backend federation iframe profile",
   crossOriginFrameLabel: "Cross origin federation frame",
@@ -170,6 +178,10 @@ export const currentWidgetCopy = {
   workerScriptStatus: "direct worker script fetched from widget remote",
   workerResult: "Precise federation widget worker result 2026-06-05: real backend federation widget worker",
   lazyMetric: "Precise federation widget lazy metric 2026-06-05",
+  providerAction: "Precise federation widget provider action 2026-06-06",
+  providerFrameLabel: "Widget federation provider iframe",
+  providerPanelBorder: "rgb(113, 88, 111)",
+  providerPopupOpen: "Precise federation widget provider popup open 2026-06-06",
   shadowAction: "Precise federation widget shadow action 2026-06-05",
   shadowBackend: "real backend federation widget shadow",
   widgetPanelBorder: "rgb(63, 111, 108)"
@@ -208,6 +220,7 @@ export const nextHostCopy = {
   duplicateFirst: "Resolved federation host duplicate first 2026-06-05",
   duplicateSecond: "Resolved federation host duplicate second 2026-06-05",
   generatedAction: "Resolved federation host generated action 2026-06-05",
+  serviceWorkerAction: "Resolved federation host service worker action 2026-06-06",
   iframeAction: "Resolved federation same-origin iframe action 2026-06-05",
   iframeBackend: "real backend federation iframe profile",
   crossOriginFrameLabel: "Cross origin federation frame",
@@ -267,6 +280,10 @@ export const nextWidgetCopy = {
   workerScriptStatus: "direct worker script fetched from widget remote",
   workerResult: "Resolved federation widget worker result 2026-06-05: real backend federation widget worker",
   lazyMetric: "Resolved federation widget lazy metric 2026-06-05",
+  providerAction: "Resolved federation widget provider action 2026-06-06",
+  providerFrameLabel: "Widget federation provider iframe",
+  providerPanelBorder: "rgb(95, 110, 132)",
+  providerPopupOpen: "Resolved federation widget provider popup open 2026-06-06",
   shadowAction: "Resolved federation widget shadow action 2026-06-05",
   shadowBackend: "real backend federation widget shadow",
   widgetPanelBorder: "rgb(112, 70, 104)"
@@ -319,7 +336,7 @@ export class CdpClient {
       if (message.id && this.pending.has(message.id)) {
         const pending = this.pending.get(message.id);
         this.pending.delete(message.id);
-        if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
+        if (message.error) pending.reject(new Error(JSON.stringify({ error: message.error, method: pending.method, params: pending.params })));
         else pending.resolve(message.result);
         return;
       }
@@ -344,7 +361,7 @@ export class CdpClient {
   send(method, params = {}, sessionId = undefined) {
     const id = this.nextId++;
     this.ws.send(JSON.stringify({ id, method, params, sessionId }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    return new Promise((resolve, reject) => this.pending.set(id, { method, params, resolve, reject }));
   }
 
   async evaluate(expression) {
@@ -383,7 +400,7 @@ export async function connectDashboard() {
   return client;
 }
 
-export async function connectPreview(port) {
+export async function connectPreview(port, { autoAttachWorkers = true } = {}) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const target = targets.find((item) => item.type === "page" && item.url.startsWith(hostUrl));
   if (!target) throw new Error(`Preview page target not found: ${JSON.stringify(targets)}`);
@@ -392,7 +409,9 @@ export async function connectPreview(port) {
   await client.send("Runtime.enable");
   await client.send("Network.enable").catch(() => {});
   await client.send("Page.enable").catch(() => {});
-  await client.send("Target.setAutoAttach", { autoAttach: true, flatten: true, waitForDebuggerOnStart: true }).catch(() => {});
+  if (autoAttachWorkers) {
+    await client.send("Target.setAutoAttach", { autoAttach: true, flatten: true, waitForDebuggerOnStart: true }).catch(() => {});
+  }
   await client.send("Input.setIgnoreInputEvents", { ignore: false }).catch(() => {});
   return client;
 }
@@ -407,19 +426,26 @@ export async function clickAt(page, x, y) {
 export async function overlayButtonRect(page, labels) {
   return await page.evaluate(`(() => {
     const labels = new Set(${JSON.stringify(labels)});
-    const root = document.querySelector("enhance-overlay")?.shadowRoot;
+    const overlayHost = document.querySelector("enhance-overlay");
+    const root = overlayHost?.shadowRoot;
     if (!root) return null;
     for (const button of root.querySelectorAll("button")) {
       const label = button.getAttribute("aria-label") || button.innerText || button.getAttribute("title") || "";
       const style = getComputedStyle(button);
       if (labels.has(label)) {
         const rect = button.getBoundingClientRect();
+        const centerX = rect.x + rect.width / 2;
+        const centerY = rect.y + rect.height / 2;
+        const hit = document.elementFromPoint(centerX, centerY);
+        const hitRoot = hit?.getRootNode?.();
+        const hitOverlayHost = hitRoot?.host;
         if (
           rect.width <= 0 ||
           rect.height <= 0 ||
           style.display === "none" ||
           style.visibility === "hidden" ||
-          style.pointerEvents === "none"
+          style.pointerEvents === "none" ||
+          (hit !== overlayHost && hitOverlayHost !== overlayHost)
         ) {
           continue;
         }
@@ -444,23 +470,41 @@ export async function clickOverlayButton(page, labels) {
 }
 
 export async function minimizeOverlayChat(page) {
-  const rect = await overlayButtonRect(page, ["Minimize"]);
-  if (!rect) return;
-  await clickAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const rect = await overlayButtonRect(page, ["Minimize"]);
+    if (!rect) return;
+    await clickAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 1200) {
+      if (!(await overlayButtonRect(page, ["Minimize"]))) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  throw new Error("Overlay chat did not minimize");
 }
 
 export async function ensureInspectorOn(page) {
   const rect = await overlayButtonRect(page, ["Disable inspector"]);
   if (rect) return;
   await clickOverlayButton(page, ["Inspect Element", "Enable inspector"]);
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < 3000) {
+    if (await overlayButtonRect(page, ["Disable inspector"])) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("Inspector did not enable after the visible inspector control was clicked");
 }
 
 export async function ensureInspectorOff(page) {
   const rect = await overlayButtonRect(page, ["Disable inspector"]);
   if (rect) {
     await clickAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 3000) {
+      if (!(await overlayButtonRect(page, ["Disable inspector"]))) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error("Inspector stayed enabled after Disable inspector was clicked");
   }
 }
 
@@ -609,7 +653,8 @@ export async function storeSummary(page) {
       oauthCodeSecret,
       oauthClientSecret,
       oauthAccessTokenSecret,
-      providerFrameClientSecret
+      providerFrameClientSecret,
+      widgetProviderFrameClientSecret
     ])};
     function getActiveSessionId() {
       const sessionParam = new URLSearchParams(location.search).get("session") || "";
@@ -677,7 +722,23 @@ export async function clearComposer(page) {
   })()`);
 }
 
+export async function clearOverlaySessionStores(page) {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("enhance.session.") && key.endsWith(".pills.v1")) {
+        localStorage.removeItem(key);
+      }
+    }
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("enhance-active-session-")) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  })()`);
+}
+
 export async function startFreshOverlaySession(page, { name = "smoke" } = {}) {
+  const previousTimeOrigin = await page.evaluate(`performance.timeOrigin`);
   const session = await page.evaluate(`(() => {
     const url = new URL(location.href);
     const playground = url.searchParams.get("playground") || "playground";
@@ -689,7 +750,13 @@ export async function startFreshOverlaySession(page, { name = "smoke" } = {}) {
     location.href = url.toString();
     return { url: url.toString(), session: nextSession };
   })()`);
-  await page.waitFor(`new URL(location.href).searchParams.get("session") === ${JSON.stringify(session.session)}`, 10000);
+  await page.waitFor(
+    `new URL(location.href).searchParams.get("session") === ${JSON.stringify(session.session)} && performance.timeOrigin !== ${JSON.stringify(
+      previousTimeOrigin
+    )}`,
+    10000
+  );
+  await page.waitFor(`document.readyState === "complete"`, 10000);
   return session;
 }
 
@@ -714,6 +781,23 @@ export async function selectIframeAndAssertFresh(page, { frameSelector, selector
 async function selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, label }) {
   const before = await storeSummary(page);
   const beforeIds = new Set(before.contextPills.map((pill) => pill.id));
+  const beforeXmlById = new Map(before.contextPills.map((pill) => [pill.id, pill.xml || ""]));
+  await page.evaluate(`(() => {
+    window.__enhanceSmokePointerEvents = [];
+    window.addEventListener("pointerdown", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const entry = {
+        defaultPreventedAtCapture: event.defaultPrevented,
+        targetId: target?.id || "",
+        targetTag: target?.tagName || "",
+        targetText: target?.textContent || ""
+      };
+      window.__enhanceSmokePointerEvents.push(entry);
+      setTimeout(() => {
+        entry.defaultPreventedAfterPropagation = event.defaultPrevented;
+      }, 0);
+    }, { capture: true, once: true });
+  })()`);
   await clickAt(page, rect.center.x, rect.center.y);
   let store = null;
   let selectedPill = null;
@@ -721,13 +805,36 @@ async function selectRectAndAssertFresh(page, { rect, expectedText, timeoutMs, l
   while (Date.now() - startedAt < timeoutMs) {
     store = await storeSummary(page);
     const newPills = store.contextPills.filter((pill) => !beforeIds.has(pill.id));
-    selectedPill = newPills.at(-1) ?? null;
+    const refreshedPills = store.contextPills.filter((pill) => {
+      if (!beforeIds.has(pill.id)) return false;
+      if (!pill.xml?.includes(expectedText)) return false;
+      return (beforeXmlById.get(pill.id) || "") !== pill.xml;
+    });
+    selectedPill = newPills.at(-1) ?? refreshedPills.at(-1) ?? null;
     if (selectedPill?.xml?.includes(expectedText)) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (!selectedPill?.xml?.includes(expectedText)) {
+    const runtimeEvents = page.events
+      .filter((event) => event.method === "Runtime.exceptionThrown" || event.method === "Runtime.consoleAPICalled")
+      .slice(-30)
+      .map((event) => {
+        if (event.method === "Runtime.consoleAPICalled") {
+          return {
+            method: event.method,
+            type: event.params.type,
+            args: (event.params.args || []).map((arg) => arg.value ?? arg.description ?? arg.unserializableValue ?? "").filter(Boolean),
+          };
+        }
+        return {
+          method: event.method,
+          text: event.params.exceptionDetails?.text,
+          exception: event.params.exceptionDetails?.exception?.description || event.params.exceptionDetails?.exception?.value,
+        };
+      });
+    const pointerEvents = await page.evaluate(`window.__enhanceSmokePointerEvents || []`).catch(() => []);
     throw new Error(
-      `Newest selected XML missing ${expectedText}: ${JSON.stringify({ label, rect, selectedPill, store }, null, 2)}`
+      `Newest selected XML missing ${expectedText}: ${JSON.stringify({ label, pointerEvents, rect, runtimeEvents, selectedPill, store }, null, 2)}`
     );
   }
   if (store.leakedSecrets.length > 0) {

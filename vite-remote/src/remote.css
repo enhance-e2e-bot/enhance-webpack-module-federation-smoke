@@ -1,0 +1,21 @@
+.remote-panel {
+  background: #f8fbf4;
+  border: 2px solid #6a7f44;
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.provider-panel {
+  border: 2px solid #806743;
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+}
+
+.provider-panel iframe {
+  border: 1px solid #8c9a70;
+  height: 96px;
+  width: 100%;
+}

@@ -37,7 +37,11 @@ import {
 import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
-const productionToken = `production-credentials-${Date.now()}`;
+const expectedCoep = process.env.PRODUCTION_STATIC_COEP || "";
+if (expectedCoep && !["credentialless", "require-corp"].includes(expectedCoep)) {
+  throw new Error("PRODUCTION_STATIC_COEP must be credentialless or require-corp");
+}
+const productionToken = `production-credentials${expectedCoep ? `-${expectedCoep}` : ""}-${Date.now()}`;
 const credentialCookieValue = "mf-entry-credential-cookie-secret";
 const credentialCrossOrigin = "use-credentials";
 
@@ -183,6 +187,7 @@ async function runtimeSummary(page) {
     bodyHasDevServerStatus: document.body.innerText.includes("Dev server is not running") || document.body.innerText.includes("Dev server is not reachable"),
     bodyHasProductionRuntimeSecret: document.body.innerText.includes("production-runtime-config-secret-federation-durable"),
     bodyHasSourceMapSecret: document.body.innerText.includes("source-map-only-federation"),
+    crossOriginIsolated,
     cspViolations: window.__mfCspViolations || [],
     hasEnhanceStatusPage: Boolean(document.querySelector("enhance-overlay")?.hasAttribute("data-host-status-page")),
     hostAction: document.querySelector("#mf-host-action")?.innerText || "",
@@ -203,6 +208,7 @@ async function runtimeSummary(page) {
     svelteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.crossOrigin || "",
     svelteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.integrity || "",
     svelteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.src || "",
+    sharedArrayBufferAvailable: typeof SharedArrayBuffer === "function",
     title: document.title,
     vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText || "",
     vanillaBackendProfile: document.querySelector("#mf-vanilla-backend-profile")?.innerText || "",
@@ -235,6 +241,9 @@ async function credentialSummary() {
 function assertRuntime(runtime) {
   if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
     throw new Error(`Unexpected title during credential smoke: ${runtime.title}`);
+  }
+  if (expectedCoep && (!runtime.crossOriginIsolated || !runtime.sharedArrayBufferAvailable)) {
+    throw new Error(`Production credential page is not cross-origin isolated: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (!runtime.overlayPresent || runtime.hasEnhanceStatusPage || runtime.bodyHasDevServerStatus) {
     throw new Error(`Overlay/status mismatch during credential smoke: ${JSON.stringify(runtime, null, 2)}`);
@@ -306,6 +315,18 @@ function assertNetwork(network) {
   const failed = network.filter((event) => event.method === "Network.loadingFailed" && !expectedFailureText.has(event.errorText));
   if (failed.length > 0) throw new Error(`Network failures during credential smoke: ${JSON.stringify(failed, null, 2)}`);
 
+  if (expectedCoep) {
+    const documentResponse = network.find(
+      (event) => event.method === "Network.responseReceived" && event.type === "Document" && event.url.startsWith(hostUrl)
+    );
+    if (headerValue(documentResponse?.headers, "Cross-Origin-Opener-Policy") !== "same-origin") {
+      throw new Error(`Credential COEP document missed COOP: ${JSON.stringify(documentResponse, null, 2)}`);
+    }
+    if (headerValue(documentResponse?.headers, "Cross-Origin-Embedder-Policy") !== expectedCoep) {
+      throw new Error(`Credential COEP document missed COEP: ${JSON.stringify(documentResponse, null, 2)}`);
+    }
+  }
+
   const websocketEvents = network.filter((event) => event.method === "Network.webSocketCreated");
   if (websocketEvents.some((event) => event.url.includes("/dev-server/") || event.url.includes("/mf-host-hmr") || event.url.endsWith("/ws"))) {
     throw new Error(`Production credential run unexpectedly opened an HMR socket: ${JSON.stringify(websocketEvents, null, 2)}`);
@@ -327,6 +348,14 @@ function assertNetwork(network) {
     }
     if (headerValue(response.headers, "access-control-allow-credentials") !== "true") {
       throw new Error(`${name} credentialed remoteEntry did not allow credentials: ${JSON.stringify(response, null, 2)}`);
+    }
+    if (expectedCoep) {
+      if (headerValue(response.headers, "cross-origin-resource-policy") !== "cross-origin") {
+        throw new Error(`${name} credentialed remoteEntry missed CORP: ${JSON.stringify(response, null, 2)}`);
+      }
+      if (headerValue(response.headers, "cross-origin-embedder-policy") !== expectedCoep) {
+        throw new Error(`${name} credentialed remoteEntry missed COEP: ${JSON.stringify(response, null, 2)}`);
+      }
     }
   }
 }
@@ -370,7 +399,7 @@ assertScripts(runtime);
 assertNetwork(network);
 assertCredentialEvents(credentials);
 
-await startFreshOverlaySession(page, { name: "production-credentials-mf" });
+await startFreshOverlaySession(page, { name: `production-credentials${expectedCoep ? `-${expectedCoep}` : ""}-mf` });
 await clearComposer(page);
 await ensureInspectorOn(page);
 await minimizeOverlayChat(page);
@@ -404,9 +433,12 @@ console.log(
       cookieSeeds,
       entryIntegrities,
       entryUrls,
+      expectedCoep: expectedCoep || "none",
       productionToken,
       runtime: {
+        crossOriginIsolated: runtime.crossOriginIsolated,
         remoteLoads: runtime.remoteLoads,
+        sharedArrayBufferAvailable: runtime.sharedArrayBufferAvailable,
         svelteLoads: runtime.svelteLoads,
         vanillaLoads: runtime.vanillaLoads,
         vueLoads: runtime.vueLoads,

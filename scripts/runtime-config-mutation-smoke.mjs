@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   asyncRuntimeConfigSecret,
   backendUrl,
@@ -14,6 +15,7 @@ import {
   ensureInspectorOn,
   hmrSocketUrls,
   hostAppSocketMessage,
+  hostDevUrl,
   hostHmrHost,
   hostHmrPath,
   hostPort,
@@ -57,13 +59,24 @@ import {
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
-const hostState = process.argv[3] ?? "current";
+const shouldEditHostSource = process.env.RUNTIME_CONFIG_MUTATION_EDIT_HOST === "1";
+const hostState = process.argv[3] ?? (shouldEditHostSource ? "next" : "current");
 const expectedHost = hostState === "next" ? nextHostCopy : hostState === "current" ? currentHostCopy : null;
+const runtimeConfigControlUrl = process.env.RUNTIME_CONFIG_CONTROL_URL ?? hostDevUrl;
 const page = await connectPreview(port);
+const hostCopyPath = new URL("../host/src/copy.js", import.meta.url);
+const hostStylesPath = new URL("../host/src/styles.css", import.meta.url);
+const originalHostCopy = readFileSync(hostCopyPath, "utf8");
+const originalHostStyles = readFileSync(hostStylesPath, "utf8");
+let hostSourceEdited = false;
 
 if (!expectedHost) {
   page.close();
   throw new Error(`Expected host state must be current or next, received ${hostState}`);
+}
+if (shouldEditHostSource && hostState !== "next") {
+  page.close();
+  throw new Error("RUNTIME_CONFIG_MUTATION_EDIT_HOST requires expected host state next");
 }
 if (process.env.RUNTIME_CONFIG_DELIVERY !== "async-json") {
   page.close();
@@ -102,6 +115,57 @@ const expectedGoodCopy = {
   vue: currentVueCopy,
   widget: currentWidgetCopy,
 };
+const hostCopyKeys = [
+  "heading",
+  "action",
+  "duplicateFirst",
+  "duplicateSecond",
+  "generatedAction",
+  "iframeAction",
+  "crossOriginFrameLabel",
+  "callbackAction",
+  "routeHeading",
+  "routeAction",
+];
+
+function replaceRequired(source, from, to, label) {
+  if (!source.includes(from)) throw new Error(`Fixture source did not contain ${label}: ${from}`);
+  return source.replaceAll(from, to);
+}
+
+function replaceCopyValues({ currentCopy, keys, label, nextCopy, source }) {
+  let nextSource = source;
+  for (const key of keys) {
+    nextSource = replaceRequired(nextSource, currentCopy[key], nextCopy[key], `${label} ${key}`);
+  }
+  return nextSource;
+}
+
+function writeUpdatedHostSource() {
+  const nextCopy = replaceCopyValues({
+    currentCopy: currentHostCopy,
+    keys: hostCopyKeys,
+    label: "host copy",
+    nextCopy: nextHostCopy,
+    source: originalHostCopy,
+  });
+  let nextStyles = originalHostStyles;
+  nextStyles = replaceRequired(nextStyles, "#f0f6f1", "#f7f2eb", "host root background");
+  nextStyles = replaceRequired(nextStyles, "#6f4b42", "#455e65", "host panel border");
+
+  hostSourceEdited = true;
+  writeFileSync(hostCopyPath, nextCopy);
+  writeFileSync(hostStylesPath, nextStyles);
+}
+
+function restoreHostSource() {
+  if (!hostSourceEdited) return;
+  writeFileSync(hostCopyPath, originalHostCopy);
+  writeFileSync(hostStylesPath, originalHostStyles);
+  hostSourceEdited = false;
+}
+
+process.on("exit", restoreHostSource);
 
 function summarizeNetwork(events) {
   return events
@@ -138,7 +202,7 @@ function summarizeNetwork(events) {
 }
 
 async function setRuntimeConfigVariant(variant) {
-  const response = await fetch(`${hostUrl}/mf-runtime-config-control?variant=${encodeURIComponent(variant)}`, {
+  const response = await fetch(`${runtimeConfigControlUrl}/mf-runtime-config-control?variant=${encodeURIComponent(variant)}`, {
     method: "POST",
   });
   if (!response.ok) throw new Error(`Failed to set runtime config variant ${variant}: ${response.status}`);
@@ -180,6 +244,20 @@ async function waitForGoodSurfaces() {
   await page.waitFor(
     `document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText === ${JSON.stringify(expectedGoodCopy.svelte.action)}`,
     25000
+  );
+}
+
+async function waitForHostCopy(hostCopy) {
+  await page.waitFor(`window.__MF_RUNTIME_CONFIG__?.remotes`, 20000);
+  await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(hostCopy.heading)}`, 20000);
+  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(hostCopy.action)}`, 20000);
+  await page.waitFor(`getComputedStyle(document.documentElement).backgroundColor === ${JSON.stringify(hostCopy.rootBackground)}`, 20000);
+  await page.waitFor(`getComputedStyle(document.querySelector(".host-panel")).borderTopColor === ${JSON.stringify(hostCopy.hostPanelBorder)}`, 20000);
+  await page.waitFor(
+    `document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText === ${JSON.stringify(
+      hostCopy.iframeAction
+    )}`,
+    20000
   );
 }
 
@@ -278,7 +356,7 @@ async function readRuntime() {
 }
 
 function assertSharedRuntime(runtime, label) {
-  if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
+  if (!runtime.title.includes(String(hostPort)) || !runtime.title.endsWith("Module Federation Host Smoke")) {
     throw new Error(`Unexpected title during ${label}: ${runtime.title}`);
   }
   if (!runtime.overlayPresent || runtime.hasEnhanceStatusPage || runtime.bodyHasDevServerStatus) {
@@ -486,8 +564,42 @@ async function loadVariant(variant, waitFor, assert, label) {
   return { label, networkEvents: network.length, runtime, variant };
 }
 
+async function applyHostHmrEditIfRequested() {
+  if (!shouldEditHostSource) return null;
+
+  await reloadRoot();
+  await waitForHostCopy(currentHostCopy);
+  const timeOrigin = await page.evaluate("performance.timeOrigin");
+  const cursor = page.events.length;
+  writeUpdatedHostSource();
+  await waitForHostCopy(nextHostCopy);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  const actualTimeOrigin = await page.evaluate("performance.timeOrigin");
+  if (actualTimeOrigin !== timeOrigin) {
+    throw new Error(
+      `Unexpected reload during runtime config mutation host edit: ${JSON.stringify({ actualTimeOrigin, timeOrigin }, null, 2)}`
+    );
+  }
+  const network = summarizeNetwork(page.events.slice(cursor));
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url?.includes("hot-update"))) {
+    throw new Error(`Host hot-update response missing before runtime config mutation: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostUrl}/`))) {
+    throw new Error(`Host hot-update did not use browser URL ${hostUrl}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (hostUrl !== hostDevUrl && network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostDevUrl}/`))) {
+    throw new Error(`Production-hijack host hot-update escaped to editable dev URL ${hostDevUrl}: ${JSON.stringify(network, null, 2)}`);
+  }
+  return {
+    hostAction: nextHostCopy.action,
+    networkEvents: network.length,
+    timeOrigin,
+  };
+}
+
 try {
   await setRuntimeConfigVariant("default");
+  const hostHmrEditResult = await applyHostHmrEditIfRequested();
   const defaultResult = await loadVariant(
     "default",
     waitForGoodSurfaces,
@@ -595,6 +707,7 @@ try {
 
   await ensureInspectorOff(page);
   await setRuntimeConfigVariant("default");
+  restoreHostSource();
   page.close();
   console.log(
     JSON.stringify(
@@ -603,6 +716,7 @@ try {
         cacheBustedSelections: cacheBustedSelections.length,
         defaultResult,
         defaultSelections: defaultSelections.length,
+        hostHmrEditResult,
         hostState,
         missingRemotesResult,
         missingRemoteSelections: missingRemoteSelections.length,
@@ -618,6 +732,7 @@ try {
   );
 } catch (error) {
   await setRuntimeConfigVariant("default").catch(() => {});
+  restoreHostSource();
   page.close();
   throw error;
 }

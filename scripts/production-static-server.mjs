@@ -6,6 +6,8 @@ import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const hostPort = Number(process.env.HOST_PORT ?? "4577");
+const browserPort = Number(process.env.BROWSER_PORT ?? process.env.HOST_URL_PORT ?? hostPort);
+const cdnPort = Number(process.env.CDN_PORT ?? "4583");
 const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
@@ -14,11 +16,18 @@ const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
 const backendPort = Number(process.env.BACKEND_PORT ?? "8541");
 const productionStaticCacheMode = process.env.PRODUCTION_STATIC_CACHE_MODE ?? "no-store";
 const productionStaticCoep = process.env.PRODUCTION_STATIC_COEP ?? "";
+const productionHijackAllRemoteHmr = process.env.PRODUCTION_HIJACK_ALL_REMOTE_HMR === "1";
+const productionStaticHostRemoteAliases = process.env.PRODUCTION_STATIC_HOST_REMOTE_ALIASES === "1";
+const productionStaticMode = process.env.PRODUCTION_STATIC_MODE ?? "all";
 const credentialCookieName = "mf_remote_entry_auth";
 const credentialCookieValue = "mf-entry-credential-cookie-secret";
 const vanillaPathPrefix = process.env.VANILLA_PATH_PREFIX ?? "/vanilla-mf";
 const aliases = {
   remote: normalizePathPrefix(process.env.REMOTE_PUBLIC_PATH_ALIAS ?? "/cdn/remote-mf"),
+  remoteRuntimePublicPath: normalizePathPrefix(
+    process.env.REMOTE_RUNTIME_PUBLIC_PATH_ALIAS ??
+      (process.env.PRODUCTION_HIJACK_RUNTIME_PUBLIC_PATH === "1" ? "/cdn/runtime-public-remote-mf" : "")
+  ),
   svelte: normalizePathPrefix(process.env.SVELTE_PUBLIC_PATH_ALIAS ?? "/cdn/svelte-mf"),
   vanilla: normalizePathPrefix(process.env.VANILLA_PUBLIC_PATH_ALIAS ?? "/cdn/vanilla-mf"),
   vue: normalizePathPrefix(process.env.VUE_PUBLIC_PATH_ALIAS ?? "/cdn/vue-mf"),
@@ -28,6 +37,8 @@ const aliases = {
 assertChromeAllowedPorts({
   ports: [
     { name: "HOST_PORT", port: hostPort },
+    { name: "BROWSER_PORT", port: browserPort },
+    { name: "CDN_PORT", port: cdnPort },
     { name: "REMOTE_PORT", port: remotePort },
     { name: "WIDGET_PORT", port: widgetPort },
     { name: "VANILLA_PORT", port: vanillaPort },
@@ -101,8 +112,9 @@ const revalidationEvents = [];
 const credentialEvents = [];
 
 function hostCsp() {
-  const hostOrigins = loopbackOrigins("http", hostPort);
+  const hostOrigins = [...loopbackOrigins("http", browserPort), ...loopbackOrigins("http", hostPort)];
   const remoteOrigins = [
+    ...loopbackOrigins("http", cdnPort),
     ...loopbackOrigins("http", remotePort),
     ...loopbackOrigins("http", widgetPort),
     ...loopbackOrigins("http", vanillaPort),
@@ -110,7 +122,7 @@ function hostCsp() {
     ...loopbackOrigins("http", sveltePort),
   ];
   const backendOrigins = loopbackOrigins("http", backendPort);
-  const websocketOrigins = [...loopbackOrigins("ws", hostPort), ...loopbackOrigins("ws", backendPort)];
+  const websocketOrigins = [...loopbackOrigins("ws", browserPort), ...loopbackOrigins("ws", hostPort), ...loopbackOrigins("ws", backendPort)];
   return [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline' ${remoteOrigins.join(" ")}`,
@@ -160,7 +172,7 @@ function credentialCorsHeaders(request) {
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Headers": "content-type",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Origin": request.headers.get("Origin") || originFor("http", "localhost", hostPort),
+    "Access-Control-Allow-Origin": request.headers.get("Origin") || originFor("http", "localhost", browserPort),
     ...crossOriginIsolationHeaders("resource"),
     Vary: "Origin",
   };
@@ -324,27 +336,139 @@ function responseForFile({
   });
 }
 
-function websocketFramePayload() {
+function hostRemoteAliasTarget(pathname) {
+  const targets = [
+    { aliasPaths: [aliases.remote, aliases.remoteRuntimePublicPath], name: "remote", port: remotePort },
+    { aliasPaths: [aliases.widget], name: "widget", port: widgetPort },
+    { aliasPaths: [aliases.vanilla], name: "vanilla", port: vanillaPort, targetBasePath: vanillaPathPrefix },
+    { aliasPaths: [aliases.vue], name: "vue", port: vuePort },
+    { aliasPaths: [aliases.svelte], name: "svelte", port: sveltePort },
+  ];
+  for (const target of targets) {
+    for (const aliasPath of target.aliasPaths) {
+      const alias = normalizePathPrefix(aliasPath);
+      if (!alias) continue;
+      if (pathname === alias || pathname.startsWith(`${alias}/`)) {
+        return {
+          ...target,
+          matchedAliasPath: alias,
+          suffix: pathname.slice(alias.length),
+          targetBasePath: normalizePathPrefix(target.targetBasePath ?? "/"),
+        };
+      }
+    }
+  }
+  return null;
+}
+
+async function proxyCdnAliasToDevRemote({ headers, request, target, url }) {
+  const targetUrl = new URL(originFor("http", "127.0.0.1", target.port));
+  targetUrl.pathname = `${target.targetBasePath}${target.suffix || ""}` || "/";
+  targetUrl.search = url.search;
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("Accept-Encoding");
+  requestHeaders.set("Host", targetUrl.host);
+
+  const response = await fetch(targetUrl, {
+    body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+    headers: requestHeaders,
+    method: request.method,
+    redirect: "manual",
+  });
+  const responseHeaders = new Headers(response.headers);
+  responseHeaders.delete("Content-Encoding");
+  responseHeaders.delete("Content-Length");
+  responseHeaders.delete("Transfer-Encoding");
+  for (const [name, value] of Object.entries(headers)) {
+    responseHeaders.set(name, value);
+  }
+  responseHeaders.set("Cache-Control", "no-store");
+
+  return new Response(response.body, {
+    headers: responseHeaders,
+    status: response.status,
+    statusText: response.statusText,
+  });
+}
+
+function websocketFramePayload(pathname) {
   return {
-    message: "real host same-origin /ws app socket",
-    origin: originFor("http", "localhost", hostPort),
-    path: "/ws",
+    message:
+      pathname === "/vanilla-host-ws"
+        ? "real vanilla host same-origin websocket"
+        : "real host same-origin /ws app socket",
+    origin: originFor("http", "localhost", browserPort),
+    path: pathname,
   };
 }
 
 function createHostServer() {
-  const root = path.resolve(projectRoot, "host/dist");
+  const root = path.resolve(
+    projectRoot,
+    productionStaticMode === "runtime-host-only"
+      ? "runtime-host/dist"
+      : productionStaticMode === "esm-runtime-host-only"
+        ? "esm-runtime-host/dist"
+        : productionStaticMode === "vanilla-host-only"
+          ? "vanilla-host/dist"
+          : "host/dist"
+  );
+  const publicRoot = path.resolve(
+    projectRoot,
+    productionStaticMode === "runtime-host-only"
+      ? "runtime-host/public"
+      : productionStaticMode === "esm-runtime-host-only"
+        ? "esm-runtime-host/public"
+        : productionStaticMode === "vanilla-host-only"
+          ? "vanilla-host/public"
+          : "host/public"
+  );
   const headers = staticHeaders({ csp: hostCsp() });
+  const resourceHeaders = staticHeaders({ cors: true });
   return Bun.serve({
     fetch(request, server) {
       const url = new URL(request.url);
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-      if (url.pathname === "/ws") {
-        if (request.headers.get("Origin") !== originFor("http", "localhost", hostPort)) {
+      if (url.pathname === "/favicon.ico") {
+        return new Response(null, {
+          headers: {
+            ...headers,
+            "Content-Type": "image/x-icon",
+          },
+          status: 204,
+        });
+      }
+      if (url.pathname === "/ws" || url.pathname === "/vanilla-host-ws") {
+        if (request.headers.get("Origin") !== originFor("http", "localhost", browserPort)) {
           return new Response("Forbidden", { status: 403, headers });
         }
-        if (server.upgrade(request, { data: websocketFramePayload() })) return undefined;
+        if (server.upgrade(request, { data: websocketFramePayload(url.pathname) })) return undefined;
         return new Response("upgrade failed", { status: 500, headers });
+      }
+      if (url.pathname === "/vanilla-host-runtime-config.js") {
+        return new Response(
+          `window.__MF_BACKEND_ORIGIN__ = ${JSON.stringify(originFor("http", "localhost", backendPort))};\nwindow.__MF_RUNTIME_CONFIG__ = ${JSON.stringify(
+            {
+              remotes: {
+                remoteFederation: { entry: originFor("http", "127.0.0.1", remotePort) + "/remoteEntry.js" },
+                vanillaFederation: {
+                  entry: originFor("http", "127.0.0.1", vanillaPort) + `${vanillaPathPrefix.replace(/\/$/, "")}/remoteEntry.js`,
+                },
+                widgetFederation: { entry: originFor("http", "127.0.0.1", widgetPort) + "/remoteEntry.js" },
+              },
+              source: "production-static-vanilla-host-runtime-config",
+            },
+            null,
+            2
+          )};\n`,
+          {
+            headers: {
+              ...headers,
+              "Content-Type": "text/javascript; charset=utf-8",
+            },
+          }
+        );
       }
       if (url.pathname === "/mf-runtime-config.js") {
         return new Response(
@@ -381,13 +505,39 @@ function createHostServer() {
           },
         });
       }
-      return responseForFile({ headers, pathname: url.pathname, request, requestUrl: url, root, serverName: "host", spaFallback: true });
+      if (productionStaticHostRemoteAliases) {
+        const target = hostRemoteAliasTarget(url.pathname);
+        if (target) {
+          return responseForFile({
+            aliasPaths: target.aliasPaths,
+            cacheMode: productionStaticCacheMode,
+            headers: resourceHeaders,
+            pathname: url.pathname,
+            publicRoot: path.resolve(projectRoot, `${target.name}/public`),
+            remoteName: target.name,
+            request,
+            requestUrl: url,
+            root: path.resolve(projectRoot, `${target.name}/dist`),
+            serverName: `host-alias:${target.name}`,
+          });
+        }
+      }
+      return responseForFile({
+        headers,
+        pathname: url.pathname,
+        publicRoot,
+        request,
+        requestUrl: url,
+        root,
+        serverName: "host",
+        spaFallback: true,
+      });
     },
     hostname: "127.0.0.1",
-    port: hostPort,
+    port: browserPort,
     websocket: {
       open(socket) {
-        socket.send(JSON.stringify(socket.data));
+        socket.send(socket.data.path === "/vanilla-host-ws" ? socket.data.message : JSON.stringify(socket.data));
         socket.close();
       },
     },
@@ -431,23 +581,80 @@ function createRemoteServer({ aliasPaths = [], name, port }) {
   });
 }
 
-const servers = [
-  createHostServer(),
-  createRemoteServer({ aliasPaths: [aliases.remote], name: "remote", port: remotePort }),
-  createRemoteServer({ aliasPaths: [aliases.widget], name: "widget", port: widgetPort }),
-  createRemoteServer({ aliasPaths: [aliases.vanilla, vanillaPathPrefix], name: "vanilla", port: vanillaPort }),
-  createRemoteServer({ aliasPaths: [aliases.vue], name: "vue", port: vuePort }),
-  createRemoteServer({ aliasPaths: [aliases.svelte], name: "svelte", port: sveltePort }),
-];
+function createCdnAliasServer() {
+  const headers = staticHeaders({ cors: true });
+  return Bun.serve({
+    fetch(request) {
+      const url = new URL(request.url);
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+      const target = hostRemoteAliasTarget(url.pathname);
+      if (!target) {
+        return new Response("Not found", { status: 404, headers });
+      }
+      if (productionHijackAllRemoteHmr) {
+        return proxyCdnAliasToDevRemote({ headers, request, target, url });
+      }
+      return responseForFile({
+        aliasPaths: target.aliasPaths,
+        cacheMode: productionStaticCacheMode,
+        headers,
+        pathname: url.pathname,
+        publicRoot: path.resolve(projectRoot, `${target.name}/public`),
+        remoteName: target.name,
+        request,
+        requestUrl: url,
+        root: path.resolve(projectRoot, `${target.name}/dist`),
+        serverName: `cdn-alias:${target.name}`,
+      });
+    },
+    hostname: "127.0.0.1",
+    port: cdnPort,
+  });
+}
+
+if (!["all", "cdn-alias", "host-only", "runtime-host-only", "esm-runtime-host-only", "vanilla-host-only"].includes(productionStaticMode)) {
+  throw new Error("PRODUCTION_STATIC_MODE must be all, cdn-alias, host-only, runtime-host-only, esm-runtime-host-only, or vanilla-host-only");
+}
+
+const servers = [];
+if (productionStaticMode !== "cdn-alias") {
+  servers.push(createHostServer());
+}
+if (productionStaticMode === "all") {
+  servers.push(
+    createRemoteServer({ aliasPaths: [aliases.remote], name: "remote", port: remotePort }),
+    createRemoteServer({ aliasPaths: [aliases.widget], name: "widget", port: widgetPort }),
+    createRemoteServer({ aliasPaths: [aliases.vanilla, vanillaPathPrefix], name: "vanilla", port: vanillaPort }),
+    createRemoteServer({ aliasPaths: [aliases.vue], name: "vue", port: vuePort }),
+    createRemoteServer({ aliasPaths: [aliases.svelte], name: "svelte", port: sveltePort })
+  );
+}
+if (productionStaticMode === "cdn-alias") {
+  servers.push(createCdnAliasServer());
+}
 
 console.log(
   JSON.stringify(
     {
       aliases,
       backendPort,
+      browserPort,
+      cdnPort,
       coep: productionStaticCoep || "none",
       hostPort,
-      mode: "production-static",
+      hostRemoteAliases: productionStaticHostRemoteAliases,
+      mode:
+        productionStaticMode === "host-only"
+          ? "production-static-host-only"
+          : productionStaticMode === "runtime-host-only"
+            ? "production-static-runtime-host-only"
+            : productionStaticMode === "esm-runtime-host-only"
+              ? "production-static-esm-runtime-host-only"
+              : productionStaticMode === "vanilla-host-only"
+                ? "production-static-vanilla-host-only"
+                : productionStaticMode === "cdn-alias"
+                  ? "production-static-cdn-alias"
+                  : "production-static",
       remotePort,
       sveltePort,
       vanillaPathPrefix,
@@ -466,3 +673,5 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     process.exit(0);
   });
 }
+
+await new Promise(() => {});

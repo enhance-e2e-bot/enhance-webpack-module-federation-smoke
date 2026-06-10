@@ -1,9 +1,9 @@
-import { connectDashboard, hostUrl, projectPath } from "./cdp-utils.mjs";
+import { connectDashboard, hostDevUrl, projectPath } from "./cdp-utils.mjs";
 
 const dashboard = await connectDashboard();
 const existingLocal = await dashboard.evaluate("window.enhanceDesktop.getLocalPlaygrounds()");
 const existing = existingLocal.find(
-  (playground) => playground.host?.projectPath === projectPath && playground.host?.devServerUrl === hostUrl
+  (playground) => playground.host?.projectPath === projectPath && playground.host?.devServerUrl === hostDevUrl
 );
 
 let stopResult = null;

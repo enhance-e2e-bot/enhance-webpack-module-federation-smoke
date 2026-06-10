@@ -2,7 +2,27 @@ import React, { useEffect, useState } from "react";
 import remoteLazyAssetUrl from "./remote-lazy-asset.svg";
 import { remoteCopy } from "./copy.js";
 
+let remoteLazyAssetHmrVersion = 0;
+const remoteLazyAssetHmrListeners = new Set();
+
+function emitRemoteLazyAssetHmrUpdate() {
+  remoteLazyAssetHmrVersion += 1;
+  window.__mfRemoteLazyAssetHmrUpdates = (window.__mfRemoteLazyAssetHmrUpdates || 0) + 1;
+  for (const listener of remoteLazyAssetHmrListeners) listener(remoteLazyAssetHmrVersion);
+}
+
+function useRemoteLazyAssetHmrUpdate() {
+  const [, setVersion] = useState(remoteLazyAssetHmrVersion);
+
+  useEffect(() => {
+    remoteLazyAssetHmrListeners.add(setVersion);
+    return () => remoteLazyAssetHmrListeners.delete(setVersion);
+  }, []);
+}
+
 export default function RemoteLazyAssetPanel({ backendOrigin }) {
+  useRemoteLazyAssetHmrUpdate();
+
   const [backendLabel, setBackendLabel] = useState("loading remote lazy asset backend");
 
   useEffect(() => {
@@ -39,4 +59,8 @@ export default function RemoteLazyAssetPanel({ backendOrigin }) {
       </figure>
     </section>
   );
+}
+
+if (module.hot) {
+  module.hot.accept(["./copy.js", "./styles.css"], emitRemoteLazyAssetHmrUpdate);
 }

@@ -46,6 +46,8 @@ import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
 const productionToken = `production-provider-auth-${Date.now()}`;
+const expectedProductionCoep = process.env.PRODUCTION_STATIC_COEP || "";
+const expectPopupCompletion = !expectedProductionCoep;
 
 assertChromeAllowedPorts({
   ports: [
@@ -211,6 +213,7 @@ async function readRuntime(page) {
       bodyHasVueSourceMapSecret: bodyText.includes(${JSON.stringify(vueSourceMapSecret)}),
       bodyHasWidgetSourceMapSecret: bodyText.includes(${JSON.stringify(widgetSourceMapSecret)}),
       bodyHasProductionRuntimeSecret: bodyText.includes("production-runtime-config-secret-federation-durable"),
+      crossOriginIsolated: window.crossOriginIsolated === true,
       cspViolations: window.__mfCspViolations || [],
       frameMessages: window.__mfRemoteProviderFrameMessages || 0,
       hasEnhanceStatusPage: Boolean(document.querySelector("enhance-overlay")?.hasAttribute("data-host-status-page")),
@@ -225,6 +228,7 @@ async function readRuntime(page) {
       providerPopupOpen: document.querySelector("#mf-remote-provider-popup-open")?.innerText || "",
       providerPopupStatus: document.querySelector("#mf-remote-provider-popup-status")?.innerText || "",
       remoteBackendProfile: document.querySelector("#mf-remote-backend-profile")?.innerText || "",
+      sharedArrayBufferAvailable: typeof SharedArrayBuffer === "function",
       remoteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.crossOrigin || "",
       remoteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.integrity || "",
       remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
@@ -266,6 +270,12 @@ function assertRuntime(runtime, label, { expectPopupComplete }) {
   }
   if (expectPopupComplete && (runtime.providerPopupStatus !== "real backend federation provider popup" || runtime.popupMessages < 1)) {
     throw new Error(`Provider popup did not complete during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (!expectPopupComplete && runtime.providerPopupStatus === "real backend federation provider popup") {
+    throw new Error(`Provider popup unexpectedly completed through opener during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+  }
+  if (expectedProductionCoep && (!runtime.crossOriginIsolated || !runtime.sharedArrayBufferAvailable)) {
+    throw new Error(`Production provider auth run was not cross-origin isolated during ${label}: ${JSON.stringify(runtime, null, 2)}`);
   }
   if (runtime.providerPanelBorder !== currentRemoteCopy.providerPanelBorder) {
     throw new Error(`Provider panel CSS mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
@@ -346,7 +356,7 @@ async function assertProviderFrameBackendDocument(providerFrameSrc) {
   return { length: body.length, status: response.status };
 }
 
-async function openAndCompleteProviderPopup(page) {
+async function openAndCompleteProviderPopup(page, { expectOpenerMessage }) {
   const openButton = await targetRect(page, "#mf-remote-provider-popup-open");
   if (!openButton) throw new Error("Provider popup open button missing");
   await clickAt(page, openButton.center.x, openButton.center.y);
@@ -372,11 +382,22 @@ async function openAndCompleteProviderPopup(page) {
   if (!completeButton) throw new Error("Provider popup complete button missing");
   await clickAt(popup, completeButton.center.x, completeButton.center.y);
   await popup.waitFor(`window.__mfProviderPopupCompleted === true`, 5000);
-  await page.waitFor(`document.querySelector("#mf-remote-provider-popup-status")?.innerText === "real backend federation provider popup"`, 10000);
+  const openerBoundary = await popup.evaluate(`(() => ({ openerPresent: Boolean(window.opener) }))()`);
+  if (expectOpenerMessage) {
+    if (!openerBoundary.openerPresent) {
+      throw new Error(`Provider popup opener was missing in non-isolated production run: ${JSON.stringify({ openerBoundary, popupRuntime }, null, 2)}`);
+    }
+    await page.waitFor(`document.querySelector("#mf-remote-provider-popup-status")?.innerText === "real backend federation provider popup"`, 10000);
+  } else {
+    if (openerBoundary.openerPresent) {
+      throw new Error(`Provider popup opener survived strict production isolation: ${JSON.stringify({ openerBoundary, popupRuntime }, null, 2)}`);
+    }
+    await page.waitFor(`document.querySelector("#mf-remote-provider-popup-status")?.innerText === "remote provider popup opened"`, 5000);
+  }
   await popup.send("Page.close").catch(() => {});
   const popupNetwork = summarizeNetwork(popup.events);
   popup.close();
-  return { popupNetwork, popupRuntime };
+  return { openerBoundary, popupNetwork, popupRuntime };
 }
 
 const aliases = {
@@ -417,9 +438,9 @@ await minimizeOverlayChat(page);
 let runtime = await readRuntime(page);
 assertRuntime(runtime, "before popup", { expectPopupComplete: false });
 const providerFrameBackendDocument = await assertProviderFrameBackendDocument(runtime.providerFrameSrc);
-const popupResult = await openAndCompleteProviderPopup(page);
+const popupResult = await openAndCompleteProviderPopup(page, { expectOpenerMessage: expectPopupCompletion });
 runtime = await readRuntime(page);
-assertRuntime(runtime, "after popup", { expectPopupComplete: true });
+assertRuntime(runtime, "after popup", { expectPopupComplete: expectPopupCompletion });
 
 assertScript({
   actualCrossOrigin: runtime.remoteScriptCrossOrigin,
@@ -468,9 +489,10 @@ assertNetwork(network);
 await clearComposer(page);
 await ensureInspectorOn(page);
 await minimizeOverlayChat(page);
+const expectedProviderPopupStatus = expectPopupCompletion ? "real backend federation provider popup" : "remote provider popup opened";
 await selectAndAssertFresh(page, { expectedText: currentRemoteCopy.providerAction, selector: "#mf-remote-provider-action" });
 await selectAndAssertFresh(page, { expectedText: "real backend federation provider iframe", selector: "#mf-remote-provider-frame-status" });
-await selectAndAssertFresh(page, { expectedText: "real backend federation provider popup", selector: "#mf-remote-provider-popup-status" });
+await selectAndAssertFresh(page, { expectedText: expectedProviderPopupStatus, selector: "#mf-remote-provider-popup-status" });
 const frameSelection = await selectAndAssertFresh(page, {
   expectedText: currentRemoteCopy.providerFrameLabel,
   selector: "#mf-remote-provider-frame",
@@ -493,7 +515,7 @@ if (
 if (store.allXml.includes("client_secret=") && !store.allXml.includes("client_secret=[redacted]") && !store.allXml.includes("client_secret=%5Bredacted%5D")) {
   throw new Error(`Provider iframe selected XML did not redact credential-shaped src params: ${JSON.stringify({ frameSelection, store }, null, 2)}`);
 }
-if (!store.allXml.includes(currentRemoteCopy.providerAction) || !store.allXml.includes("real backend federation provider popup")) {
+if (!store.allXml.includes(currentRemoteCopy.providerAction) || !store.allXml.includes(expectedProviderPopupStatus)) {
   throw new Error(`Provider auth selected XML missed selected provider targets: ${JSON.stringify(store, null, 2)}`);
 }
 
@@ -505,6 +527,8 @@ console.log(
       entryUrls,
       frameSelection: { label: frameSelection.selectedPill.label, text: frameSelection.rect.text },
       network,
+      expectedProductionCoep: expectedProductionCoep || null,
+      expectPopupCompletion,
       popupResult,
       productionToken,
       providerFrameBackendDocument,

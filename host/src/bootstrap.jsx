@@ -111,6 +111,98 @@ function useSameOriginAppSocket() {
   return state;
 }
 
+function useHostServiceWorkerState(enabled) {
+  const [state, setState] = useState({
+    controller: "host service worker controller missing",
+    owned: "host service worker owned response pending",
+    registration: enabled ? "registering host service worker" : "host service worker disabled",
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (!("serviceWorker" in navigator)) {
+      setState({
+        controller: "host service worker unavailable",
+        owned: "host service worker owned response unavailable",
+        registration: "host service worker unavailable",
+      });
+      return;
+    }
+
+    let active = true;
+    async function sync() {
+      const registration = await navigator.serviceWorker.register("/mf-host-sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      const response = await fetch(`/mf-sw-owned?probe=${Date.now()}`, { cache: "no-store" });
+      const owned = await response.text();
+      if (!active) return;
+      setState({
+        controller: navigator.serviceWorker.controller
+          ? "host service worker controller present"
+          : "host service worker controller missing",
+        owned,
+        registration: `host service worker registered ${
+          registration.active?.state || registration.waiting?.state || registration.installing?.state || "unknown"
+        }`,
+      });
+    }
+
+    function handleControllerChange() {
+      void sync().catch((error) => {
+        if (!active) return;
+        setState((current) => ({
+          ...current,
+          owned: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }
+
+    navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
+    void sync().catch((error) => {
+      if (!active) return;
+      setState({
+        controller: navigator.serviceWorker.controller
+          ? "host service worker controller present"
+          : "host service worker controller missing",
+        owned: error instanceof Error ? error.message : String(error),
+        registration: "host service worker registration failed",
+      });
+    });
+
+    return () => {
+      active = false;
+      navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+    };
+  }, [enabled]);
+
+  return state;
+}
+
+function HostServiceWorkerPanel() {
+  const enabled = new URLSearchParams(location.search).get("mfServiceWorker") === "1";
+  const state = useHostServiceWorkerState(enabled);
+
+  if (!enabled) return null;
+
+  return (
+    <section className="host-panel service-worker-panel" id="mf-host-service-worker-panel">
+      <h2>Service worker</h2>
+      <button className="action secondary" id="mf-host-service-worker-action">
+        {hostCopy.serviceWorkerAction}
+      </button>
+      <p className="data-row" id="mf-host-service-worker-registration">
+        {state.registration}
+      </p>
+      <p className="data-row" id="mf-host-service-worker-controller">
+        {state.controller}
+      </p>
+      <p className="data-row" id="mf-host-service-worker-owned">
+        {state.owned}
+      </p>
+    </section>
+  );
+}
+
 function HostPanel({ backend }) {
   const [formResult, setFormResult] = useState("");
   const [focusValue, setFocusValue] = useState("");
@@ -159,6 +251,7 @@ function HostPanel({ backend }) {
         </button>
       </div>
       <p id="mf-host-focus-result">{focusValue}</p>
+      <HostServiceWorkerPanel />
       <section className="rows" aria-label="host backend rows">
         <p className="data-row" id="mf-host-backend-profile">
           {backend.profile}

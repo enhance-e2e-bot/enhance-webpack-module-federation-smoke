@@ -1,0 +1,119 @@
+{
+  "browserPort": 4667,
+  "hostPort": 4627,
+  "mode": "missing",
+  "networkEvents": 364,
+  "productionHijackRemoteContract": true,
+  "remotePort": 4628,
+  "runtime": {
+    "url": "http://localhost:4667/?mf-sw-cleanup=1780817897668&playground=FUKrP9RE508z&session=FUKrP9RE508z%3Ases_remote-contract-missing_mq3h0kte&remote=http%3A%2F%2F127.0.0.1%3A4628&widget=http%3A%2F%2F127.0.0.1%3A4629&vanilla=http%3A%2F%2F127.0.0.1%3A4630%2Fvanilla-mf&vue=http%3A%2F%2F127.0.0.1%3A4631&svelte=http%3A%2F%2F127.0.0.1%3A4632",
+    "title": "Webpack Module Federation Smoke 4667->4627 — Module Federation Host Smoke",
+    "hostHeading": "resolved federation host heading 2026-06-05",
+    "hostAction": "Resolved federation host action 2026-06-05",
+    "hostBackendProfile": "real backend federation host profile",
+    "hostBackendSocket": "real backend federation websocket",
+    "remotePanelPresent": false,
+    "remoteErrorPanelPresent": true,
+    "remoteErrorHeading": "Remote panel error",
+    "remoteErrorDetail": "Module \"./RemotePanel\" does not exist in container. while loading \"./RemotePanel\" from webpack/container/reference/remoteFederation",
+    "remoteErrorAction": "Reload remote",
+    "widgetPanelPresent": false,
+    "vanillaHeading": "precise federation vanilla heading 2026-06-05",
+    "vanillaAction": "Precise federation vanilla action 2026-06-05",
+    "vanillaBackendProfile": "real backend federation vanilla profile",
+    "vueHeading": "precise federation vue heading 2026-06-05",
+    "vueAction": "Precise federation vue action 2026-06-05",
+    "vueBackendProfile": "real backend federation vue profile",
+    "svelteHeading": "precise federation svelte heading 2026-06-05",
+    "svelteAction": "Precise federation svelte action 2026-06-05",
+    "svelteBackendProfile": "real backend federation svelte profile",
+    "remoteLoads": [
+      {
+        "status": "loading",
+        "url": "http://127.0.0.1:4628/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817929908
+      },
+      {
+        "status": "loaded",
+        "url": "http://127.0.0.1:4628/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930062
+      }
+    ],
+    "widgetLoads": [
+      {
+        "status": "loading",
+        "url": "http://127.0.0.1:4629/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930062
+      },
+      {
+        "status": "loaded",
+        "url": "http://127.0.0.1:4629/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930070
+      }
+    ],
+    "vanillaLoads": [
+      {
+        "status": "loading",
+        "url": "http://127.0.0.1:4630/vanilla-mf/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817929908
+      },
+      {
+        "status": "loaded",
+        "url": "http://127.0.0.1:4630/vanilla-mf/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930063
+      }
+    ],
+    "vueLoads": [
+      {
+        "status": "loading",
+        "url": "http://127.0.0.1:4631/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817929908
+      },
+      {
+        "status": "loaded",
+        "url": "http://127.0.0.1:4631/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930063
+      }
+    ],
+    "svelteLoads": [
+      {
+        "status": "loading",
+        "url": "http://127.0.0.1:4632/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817929909
+      },
+      {
+        "status": "loaded",
+        "url": "http://127.0.0.1:4632/remoteEntry.js",
+        "integrity": "",
+        "crossOrigin": "",
+        "at": 1780817930062
+      }
+    ],
+    "wrongExportModuleLoaded": false,
+    "overlayPresent": true,
+    "hasEnhanceStatusPage": false,
+    "bodyHasDevServerStatus": false,
+    "bodyHasBackendSecret": false,
+    "bodyHasSourceMapSecret": false
+  },
+  "selections": 6,
+  "widgetPort": 4629
+}

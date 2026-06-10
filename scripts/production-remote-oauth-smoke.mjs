@@ -4,6 +4,7 @@ import {
   backendPort,
   backendRemoteSecret,
   backendUrl,
+  browserPort,
   clearComposer,
   clickAt,
   connectPreview,
@@ -32,6 +33,7 @@ import {
   svelteSourceMapSecret,
   targetRect,
   vanillaLoopbackUrl,
+  vanillaLoopbackBaseUrl,
   vanillaPort,
   vanillaSourceMapSecret,
   vueLoopbackUrl,
@@ -46,6 +48,7 @@ import { assertChromeAllowedPorts } from "./chrome-blocked-ports.mjs";
 const port = Number(process.argv[2] ?? "55555");
 const callbackMode = process.argv[3] ?? "preserve-overrides";
 const productionToken = `production-remote-oauth-${Date.now()}`;
+const productionHijack = browserPort !== hostPort;
 
 if (!["preserve-overrides", "runtime-config-only"].includes(callbackMode)) {
   throw new Error(`Callback mode must be preserve-overrides or runtime-config-only, received ${callbackMode}`);
@@ -148,6 +151,11 @@ function headerValue(headers, name) {
   return entry?.[1] || "";
 }
 
+function expectedPlaygroundName() {
+  const prefix = process.env.PLAYGROUND_NAME_PREFIX ?? "Webpack Module Federation Smoke";
+  return browserPort === hostPort ? `${prefix} ${hostPort}` : `${prefix} ${browserPort}->${hostPort}`;
+}
+
 async function navigateWithProductionEntries(page) {
   page.events.length = 0;
   await page.evaluate(`(() => {
@@ -242,10 +250,12 @@ async function readRuntime(page) {
       remotePanelBorder: remotePanel ? getComputedStyle(remotePanel).borderTopColor : "",
       remoteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.crossOrigin || "",
       remoteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.integrity || "",
+      remoteScriptOriginalIntegrity: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.getAttribute("data-enhance-original-integrity") || "",
       remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
       svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText || "",
       svelteScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.crossOrigin || "",
       svelteScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.integrity || "",
+      svelteScriptOriginalIntegrity: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.getAttribute("data-enhance-original-integrity") || "",
       svelteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='svelteFederation']")?.src || "",
       title: document.title,
       url: location.href,
@@ -255,15 +265,18 @@ async function readRuntime(page) {
       vanillaAction: document.querySelector("#mf-vanilla-action")?.innerText || "",
       vanillaScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.crossOrigin || "",
       vanillaScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.integrity || "",
+      vanillaScriptOriginalIntegrity: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.getAttribute("data-enhance-original-integrity") || "",
       vanillaScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vanillaFederation']")?.src || "",
       vueAction: document.querySelector("#mf-vue-shadow-host")?.shadowRoot?.querySelector("#mf-vue-action")?.innerText || "",
       vueScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.crossOrigin || "",
       vueScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.integrity || "",
+      vueScriptOriginalIntegrity: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.getAttribute("data-enhance-original-integrity") || "",
       vueScriptSrc: document.querySelector("script[data-dynamic-federation-remote='vueFederation']")?.src || "",
       widgetAction: document.querySelector("#mf-widget-action")?.innerText || "",
       widgetHeading: document.querySelector("#mf-widget-heading")?.innerText || "",
       widgetScriptCrossOrigin: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.crossOrigin || "",
       widgetScriptIntegrity: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.integrity || "",
+      widgetScriptOriginalIntegrity: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.getAttribute("data-enhance-original-integrity") || "",
       widgetScriptSrc: document.querySelector("script[data-dynamic-federation-remote='widgetFederation']")?.src || ""
     };
   })()`);
@@ -298,7 +311,8 @@ function assertConfigParams(runtime) {
 }
 
 function assertRuntime(runtime) {
-  if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
+  const expectedTitle = `${expectedPlaygroundName()} — Module Federation Host Smoke`;
+  if (runtime.title !== expectedTitle) {
     throw new Error(`Unexpected title after production remote OAuth: ${runtime.title}`);
   }
   if (runtime.path !== "/remote-callback") throw new Error(`Remote OAuth path mismatch: ${JSON.stringify(runtime, null, 2)}`);
@@ -356,11 +370,41 @@ function assertRuntime(runtime) {
   }
 }
 
-function assertScript({ actualCrossOrigin, actualIntegrity, actualSrc, expectedIntegrity, expectedSrc, label }) {
+function assertScript({ actualCrossOrigin, actualIntegrity, actualOriginalIntegrity, actualSrc, expectedIntegrity, expectedSrc, label }) {
   if (actualSrc !== expectedSrc) {
     throw new Error(`${label} production script did not survive OAuth redirect with the alias entry URL: ${JSON.stringify({ actualSrc, expectedSrc }, null, 2)}`);
   }
-  if (actualIntegrity !== expectedIntegrity || actualCrossOrigin !== "anonymous") {
+  if (expectedIntegrity && actualCrossOrigin !== "anonymous") {
+    throw new Error(
+      `${label} production script did not preserve crossOrigin after OAuth redirect: ${JSON.stringify(
+        { actualCrossOrigin, expectedIntegrity },
+        null,
+        2
+      )}`
+    );
+  }
+  if (productionHijack) {
+    if (expectedIntegrity && (actualIntegrity !== "" || actualOriginalIntegrity !== expectedIntegrity)) {
+      throw new Error(
+        `${label} production-hijack script did not move SRI to data-enhance-original-integrity: ${JSON.stringify(
+          { actualIntegrity, actualOriginalIntegrity, expectedIntegrity },
+          null,
+          2
+        )}`
+      );
+    }
+    if (!expectedIntegrity && (actualIntegrity !== "" || actualOriginalIntegrity !== "")) {
+      throw new Error(
+        `${label} production-hijack runtime-config script unexpectedly carried SRI: ${JSON.stringify(
+          { actualIntegrity, actualOriginalIntegrity },
+          null,
+          2
+        )}`
+      );
+    }
+    return;
+  }
+  if (actualIntegrity !== expectedIntegrity) {
     throw new Error(
       `${label} production script did not preserve SRI attributes after OAuth redirect: ${JSON.stringify(
         { actualCrossOrigin, actualIntegrity, expectedIntegrity },
@@ -384,6 +428,21 @@ function assertNetwork(network) {
     throw new Error(`Did not observe backend OAuth start request: ${JSON.stringify(network, null, 2)}`);
   }
   const websocketEvents = network.filter((event) => event.method === "Network.webSocketCreated");
+  if (productionHijack) {
+    const hostHmrSocket = websocketEvents.find((event) => event.url.includes("/dev-server/") || event.url.includes("/mf-host-hmr"));
+    if (!hostHmrSocket) {
+      throw new Error(`Production hijack remote OAuth run did not open the host HMR socket: ${JSON.stringify(websocketEvents, null, 2)}`);
+    }
+    const remotePorts = new Set([remotePort, widgetPort, vanillaPort, vuePort, sveltePort].map(String));
+    const remoteHmrSockets = websocketEvents.filter((event) => {
+      const url = new URL(event.url);
+      return remotePorts.has(url.port) && /(?:hmr|hot|sockjs|webpack|\/ws(?:$|\?))/.test(`${url.pathname}${url.search}`);
+    });
+    if (remoteHmrSockets.length > 0) {
+      throw new Error(`Production hijack remote OAuth opened remote HMR sockets: ${JSON.stringify(remoteHmrSockets, null, 2)}`);
+    }
+    return;
+  }
   if (websocketEvents.some((event) => event.url.includes("/dev-server/") || event.url.includes("/mf-host-hmr") || event.url.endsWith("/ws"))) {
     throw new Error(`Production remote OAuth run unexpectedly opened an HMR socket: ${JSON.stringify(websocketEvents, null, 2)}`);
   }
@@ -410,6 +469,13 @@ const runtimeConfigEntryUrls = {
   vue: runtimeEntryUrl(vueLoopbackUrl, aliases.vue),
   widget: runtimeEntryUrl(widgetLoopbackUrl, aliases.widget),
 };
+const devRuntimeConfigEntryUrls = {
+  remote: `${remoteLoopbackUrl}/remoteEntry.js`,
+  svelte: `${svelteLoopbackUrl}/remoteEntry.js`,
+  vanilla: `${vanillaLoopbackBaseUrl}/remoteEntry.js`,
+  vue: `${vueLoopbackUrl}/remoteEntry.js`,
+  widget: `${widgetLoopbackUrl}/remoteEntry.js`,
+};
 const entryIntegrities = {
   remote: remoteEntryIntegrity("remote"),
   svelte: remoteEntryIntegrity("svelte"),
@@ -417,7 +483,17 @@ const entryIntegrities = {
   vue: remoteEntryIntegrity("vue"),
   widget: remoteEntryIntegrity("widget"),
 };
-const expectedPostRedirectEntryUrls = callbackMode === "runtime-config-only" ? runtimeConfigEntryUrls : entryUrls;
+const emptyIntegrities = {
+  remote: "",
+  svelte: "",
+  vanilla: "",
+  vue: "",
+  widget: "",
+};
+const expectedPostRedirectEntryUrls =
+  callbackMode === "runtime-config-only" ? (productionHijack ? devRuntimeConfigEntryUrls : runtimeConfigEntryUrls) : entryUrls;
+const expectedPostRedirectIntegrities =
+  callbackMode === "runtime-config-only" && productionHijack ? emptyIntegrities : entryIntegrities;
 
 const page = await connectPreview(port);
 await page.send("Network.enable").catch(() => {});
@@ -446,40 +522,45 @@ assertRuntime(runtime);
 assertScript({
   actualCrossOrigin: runtime.remoteScriptCrossOrigin,
   actualIntegrity: runtime.remoteScriptIntegrity,
+  actualOriginalIntegrity: runtime.remoteScriptOriginalIntegrity,
   actualSrc: runtime.remoteScriptSrc,
-  expectedIntegrity: entryIntegrities.remote,
+  expectedIntegrity: expectedPostRedirectIntegrities.remote,
   expectedSrc: expectedPostRedirectEntryUrls.remote,
   label: "remote",
 });
 assertScript({
   actualCrossOrigin: runtime.widgetScriptCrossOrigin,
   actualIntegrity: runtime.widgetScriptIntegrity,
+  actualOriginalIntegrity: runtime.widgetScriptOriginalIntegrity,
   actualSrc: runtime.widgetScriptSrc,
-  expectedIntegrity: entryIntegrities.widget,
+  expectedIntegrity: expectedPostRedirectIntegrities.widget,
   expectedSrc: expectedPostRedirectEntryUrls.widget,
   label: "widget",
 });
 assertScript({
   actualCrossOrigin: runtime.vanillaScriptCrossOrigin,
   actualIntegrity: runtime.vanillaScriptIntegrity,
+  actualOriginalIntegrity: runtime.vanillaScriptOriginalIntegrity,
   actualSrc: runtime.vanillaScriptSrc,
-  expectedIntegrity: entryIntegrities.vanilla,
+  expectedIntegrity: expectedPostRedirectIntegrities.vanilla,
   expectedSrc: expectedPostRedirectEntryUrls.vanilla,
   label: "vanilla",
 });
 assertScript({
   actualCrossOrigin: runtime.vueScriptCrossOrigin,
   actualIntegrity: runtime.vueScriptIntegrity,
+  actualOriginalIntegrity: runtime.vueScriptOriginalIntegrity,
   actualSrc: runtime.vueScriptSrc,
-  expectedIntegrity: entryIntegrities.vue,
+  expectedIntegrity: expectedPostRedirectIntegrities.vue,
   expectedSrc: expectedPostRedirectEntryUrls.vue,
   label: "vue",
 });
 assertScript({
   actualCrossOrigin: runtime.svelteScriptCrossOrigin,
   actualIntegrity: runtime.svelteScriptIntegrity,
+  actualOriginalIntegrity: runtime.svelteScriptOriginalIntegrity,
   actualSrc: runtime.svelteScriptSrc,
-  expectedIntegrity: entryIntegrities.svelte,
+  expectedIntegrity: expectedPostRedirectIntegrities.svelte,
   expectedSrc: expectedPostRedirectEntryUrls.svelte,
   label: "svelte",
 });

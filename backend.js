@@ -1,21 +1,39 @@
 const port = Number(process.env.BACKEND_PORT ?? "8541");
 const hostPort = Number(process.env.HOST_PORT ?? "4577");
+const browserPort = Number(process.env.BROWSER_PORT ?? process.env.HOST_URL_PORT ?? hostPort);
 const remotePort = Number(process.env.REMOTE_PORT ?? "4578");
 const widgetPort = Number(process.env.WIDGET_PORT ?? "4579");
 const vanillaPort = Number(process.env.VANILLA_PORT ?? "4580");
 const vuePort = Number(process.env.VUE_PORT ?? "4581");
 const sveltePort = Number(process.env.SVELTE_PORT ?? "4582");
-const hostOrigin = `http://localhost:${hostPort}`;
-const remoteOrigin = `http://localhost:${remotePort}`;
-const widgetOrigin = `http://localhost:${widgetPort}`;
-const vanillaOrigin = `http://localhost:${vanillaPort}`;
-const vueOrigin = `http://localhost:${vuePort}`;
-const svelteOrigin = `http://localhost:${sveltePort}`;
+const hostDevHost = process.env.HOST_DEV_HOST ?? "localhost";
+const browserHost = process.env.BROWSER_HOST ?? "localhost";
+const remoteRuntimeHost = process.env.REMOTE_RUNTIME_HOST ?? "localhost";
+const widgetRuntimeHost = process.env.WIDGET_RUNTIME_HOST ?? "localhost";
+const vanillaRuntimeHost = process.env.VANILLA_RUNTIME_HOST ?? "localhost";
+const vueRuntimeHost = process.env.VUE_RUNTIME_HOST ?? "localhost";
+const svelteRuntimeHost = process.env.SVELTE_RUNTIME_HOST ?? "localhost";
 const backendCoep = process.env.BACKEND_COEP ?? "";
 
 if (backendCoep && !["credentialless", "require-corp"].includes(backendCoep)) {
   throw new Error("BACKEND_COEP must be credentialless or require-corp");
 }
+
+function formatHost(host) {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+function originFor(host, originPort) {
+  return `http://${formatHost(host)}:${originPort}`;
+}
+
+const hostOrigin = originFor(hostDevHost, hostPort);
+const browserOrigin = originFor(browserHost, browserPort);
+const remoteOrigin = originFor(remoteRuntimeHost, remotePort);
+const widgetOrigin = originFor(widgetRuntimeHost, widgetPort);
+const vanillaOrigin = originFor(vanillaRuntimeHost, vanillaPort);
+const vueOrigin = originFor(vueRuntimeHost, vuePort);
+const svelteOrigin = originFor(svelteRuntimeHost, sveltePort);
 
 function secret(name) {
   return `${name}-${port}`;
@@ -25,12 +43,14 @@ function corsHeaders(request) {
   const origin = request.headers.get("Origin") || hostOrigin;
   const allowed = new Set([
     hostOrigin,
+    browserOrigin,
     remoteOrigin,
     widgetOrigin,
     vanillaOrigin,
     vueOrigin,
     svelteOrigin,
     `http://127.0.0.1:${hostPort}`,
+    `http://127.0.0.1:${browserPort}`,
     `http://127.0.0.1:${remotePort}`,
     `http://127.0.0.1:${widgetPort}`,
     `http://127.0.0.1:${vanillaPort}`,
@@ -74,6 +94,7 @@ function backendCrossOriginIsolationHeaders() {
 }
 
 const server = Bun.serve({
+  idleTimeout: 255,
   port,
   async fetch(request, server) {
     const url = new URL(request.url);
@@ -212,9 +233,17 @@ const server = Bun.serve({
     }
 
     if (url.pathname === "/events") {
+      const encoder = new TextEncoder();
+      let heartbeat;
       const stream = new ReadableStream({
         start(controller) {
-          controller.enqueue(new TextEncoder().encode("data: real backend federation event stream\n\n"));
+          controller.enqueue(encoder.encode("data: real backend federation event stream\n\n"));
+          heartbeat = setInterval(() => {
+            controller.enqueue(encoder.encode("data: real backend federation event stream heartbeat\n\n"));
+          }, 5000);
+        },
+        cancel() {
+          clearInterval(heartbeat);
         },
       });
       return new Response(stream, {
@@ -263,7 +292,7 @@ const server = Bun.serve({
           label: "real backend federation provider iframe",
           secret: ${JSON.stringify(secret("backend-secret-federation-provider-frame"))}
         },
-        ${JSON.stringify(hostOrigin)}
+        ${JSON.stringify(browserOrigin)}
       );
     </script>
   </body>
@@ -282,15 +311,20 @@ const server = Bun.serve({
     <p id="mf-provider-popup-secret">${secret("backend-secret-federation-provider-popup")}</p>
     <button id="mf-provider-popup-complete">Complete provider popup</button>
     <script>
+      window.__mfProviderPopupHadOpener = Boolean(window.opener);
       document.querySelector("#mf-provider-popup-complete").addEventListener("click", () => {
         window.__mfProviderPopupCompleted = true;
+        if (!window.opener) {
+          window.__mfProviderPopupCompletionBoundary = "opener unavailable";
+          return;
+        }
         window.opener.postMessage(
           {
             type: "mf-provider-popup-complete",
             label: "real backend federation provider popup",
             secret: ${JSON.stringify(secret("backend-secret-federation-provider-popup"))}
           },
-          ${JSON.stringify(hostOrigin)}
+          ${JSON.stringify(browserOrigin)}
         );
       });
     </script>

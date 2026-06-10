@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
     <title>Module Federation Host Smoke</title>
     <script>
       window.__mfCspViolations = [];
@@ -15,7 +16,14 @@
         });
       });
     </script>
+    <%= htmlWebpackPlugin.options.runtimeImportMapScript %>
     <script src="/mf-runtime-config.js"></script>
+    <script>
+      {
+        const remotePublicPath = new URLSearchParams(location.search).get("remotePublicPath");
+        if (remotePublicPath) window.__MF_REMOTE_PUBLIC_PATH_BASE__ = remotePublicPath;
+      }
+    </script>
   </head>
   <body>
     <div id="root">

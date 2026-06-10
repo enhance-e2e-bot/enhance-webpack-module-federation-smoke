@@ -126,6 +126,9 @@ export default function WidgetBadge({ backendOrigin }) {
   const [detail, setDetail] = useState("loading widget detail");
   const [socket, setSocket] = useState("loading widget socket");
   const [directWorkerPolicy, setDirectWorkerPolicy] = useState("checking direct worker policy");
+  const [providerFrameSrc, setProviderFrameSrc] = useState("");
+  const [providerFrameStatus, setProviderFrameStatus] = useState("loading widget provider iframe");
+  const [providerPopupStatus, setProviderPopupStatus] = useState("widget provider popup idle");
   const [workerScriptStatus, setWorkerScriptStatus] = useState("checking direct worker script");
   const [workerResult, setWorkerResult] = useState("loading widget worker");
   const [lazyMetric, setLazyMetric] = useState("loading widget lazy metric");
@@ -198,6 +201,39 @@ export default function WidgetBadge({ backendOrigin }) {
     };
   }, [backendOrigin, widgetCopy.lazyMetric, widgetCopy.workerResult]);
 
+  useEffect(() => {
+    const backendUrl = new URL(backendOrigin);
+    const providerFrameClientSecret = `federation-widget-provider-frame-client-secret-${backendUrl.port}`;
+    const providerFrameUrl = new URL("/oauth/provider-frame", backendOrigin);
+    providerFrameUrl.searchParams.set("client_secret", providerFrameClientSecret);
+    providerFrameUrl.searchParams.set("plain", "kept");
+    providerFrameUrl.searchParams.set("scope", "widget");
+
+    function handleProviderMessage(event) {
+      if (event.origin !== backendOrigin) return;
+      if (event.data?.type === "mf-provider-frame-ready") {
+        window.__mfWidgetProviderFrameMessages = (window.__mfWidgetProviderFrameMessages || 0) + 1;
+        setProviderFrameStatus(event.data.label);
+      }
+      if (event.data?.type === "mf-provider-popup-complete") {
+        window.__mfWidgetProviderPopupMessages = (window.__mfWidgetProviderPopupMessages || 0) + 1;
+        setProviderPopupStatus(event.data.label);
+      }
+    }
+
+    window.addEventListener("message", handleProviderMessage);
+    setProviderFrameSrc(providerFrameUrl.toString());
+    return () => window.removeEventListener("message", handleProviderMessage);
+  }, [backendOrigin]);
+
+  function openWidgetProviderPopup() {
+    const providerPopupUrl = new URL("/oauth/provider-popup", backendOrigin);
+    providerPopupUrl.searchParams.set("plain", "kept");
+    providerPopupUrl.searchParams.set("scope", "widget");
+    const popup = window.open(providerPopupUrl.toString(), "mf-widget-provider-popup", "popup,width=480,height=520");
+    setProviderPopupStatus(popup ? "widget provider popup opened" : "widget provider popup blocked");
+  }
+
   return (
     <section className="widget-panel" id="mf-widget-panel">
       <h3 id="mf-widget-heading">{widgetCopy.heading}</h3>
@@ -250,6 +286,28 @@ export default function WidgetBadge({ backendOrigin }) {
         />
         <figcaption id="mf-widget-asset-caption">widget asset loaded from federation remote</figcaption>
       </figure>
+      <section className="widget-provider-panel" id="mf-widget-provider-panel">
+        <button className="action" id="mf-widget-provider-action" data-testid="mf-widget-provider-action">
+          {widgetCopy.providerAction}
+        </button>
+        <p className="data-row" id="mf-widget-provider-frame-status">
+          {providerFrameStatus}
+        </p>
+        {providerFrameSrc ? (
+          <iframe
+            aria-label={widgetCopy.providerFrameLabel}
+            id="mf-widget-provider-frame"
+            src={providerFrameSrc}
+            title={widgetCopy.providerFrameLabel}
+          />
+        ) : null}
+        <button className="action secondary" id="mf-widget-provider-popup-open" onClick={openWidgetProviderPopup}>
+          {widgetCopy.providerPopupOpen}
+        </button>
+        <p className="data-row" id="mf-widget-provider-popup-status">
+          {providerPopupStatus}
+        </p>
+      </section>
       <mf-widget-shadow-card
         action={widgetCopy.shadowAction}
         backend-origin={backendOrigin}

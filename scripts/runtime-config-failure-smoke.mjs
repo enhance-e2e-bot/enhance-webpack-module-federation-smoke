@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   asyncRuntimeConfigSecret,
   backendUrl,
@@ -7,6 +8,7 @@ import {
   ensureInspectorOff,
   ensureInspectorOn,
   hostAppSocketMessage,
+  hostDevUrl,
   hostHmrPath,
   hostPort,
   hostUrl,
@@ -20,9 +22,44 @@ import {
 } from "./cdp-utils.mjs";
 
 const port = Number(process.argv[2] ?? "55555");
-const mode = process.argv[3] ?? "initial";
+const shouldEditHostSource = process.env.RUNTIME_CONFIG_FAILURE_EDIT_HOST === "1";
+const mode = process.argv[3] ?? (shouldEditHostSource ? "all" : "initial");
 const markerName = "__mfRuntimeConfigFailureSmokeMarker";
 const page = await connectPreview(port);
+const hostCopyPath = new URL("../host/src/copy.js", import.meta.url);
+const hostStylesPath = new URL("../host/src/styles.css", import.meta.url);
+const originalHostCopy = readFileSync(hostCopyPath, "utf8");
+const originalHostStyles = readFileSync(hostStylesPath, "utf8");
+let hostSourceEdited = false;
+
+function replaceRequired(source, from, to, label) {
+  if (!source.includes(from)) throw new Error(`Fixture source did not contain ${label}: ${from}`);
+  return source.replaceAll(from, to);
+}
+
+function writeUpdatedHostSource() {
+  let nextCopy = originalHostCopy;
+  nextCopy = replaceRequired(nextCopy, currentHostCopy.heading, nextHostCopy.heading, "host heading");
+  nextCopy = replaceRequired(nextCopy, currentHostCopy.action, nextHostCopy.action, "host action");
+  nextCopy = replaceRequired(nextCopy, currentHostCopy.generatedAction, nextHostCopy.generatedAction, "host generated action");
+  nextCopy = replaceRequired(nextCopy, currentHostCopy.iframeAction, nextHostCopy.iframeAction, "host iframe action");
+  let nextStyles = originalHostStyles;
+  nextStyles = replaceRequired(nextStyles, "#f0f6f1", "#f7f2eb", "host root background");
+  nextStyles = replaceRequired(nextStyles, "#6f4b42", "#455e65", "host panel border");
+
+  hostSourceEdited = true;
+  writeFileSync(hostCopyPath, nextCopy);
+  writeFileSync(hostStylesPath, nextStyles);
+}
+
+function restoreHostSource() {
+  if (!hostSourceEdited) return;
+  writeFileSync(hostCopyPath, originalHostCopy);
+  writeFileSync(hostStylesPath, originalHostStyles);
+  hostSourceEdited = false;
+}
+
+process.on("exit", restoreHostSource);
 
 function summarizeNetwork(events) {
   return events
@@ -134,7 +171,7 @@ async function readRuntime() {
 
 function assertFailureRuntime(runtime, network, expectedHost, label) {
   if (
-    !runtime.title.startsWith(`Webpack Module Federation Smoke ${hostPort}`) ||
+    !runtime.title.includes(String(hostPort)) ||
     !runtime.title.endsWith("Module Federation Host Smoke")
   ) {
     throw new Error(`Unexpected title during ${label}: ${runtime.title}`);
@@ -213,6 +250,12 @@ function assertNetworkBoundaries(network) {
   if (network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${hostUrl.replace("http://", "ws://")}${hostHmrPath}`)) {
     throw new Error(`Host HMR socket stayed direct during runtime config failure: ${JSON.stringify(network, null, 2)}`);
   }
+  if (
+    hostUrl !== hostDevUrl &&
+    network.some((event) => event.method === "Network.webSocketCreated" && event.url === `${hostDevUrl.replace("http://", "ws://")}${hostHmrPath}`)
+  ) {
+    throw new Error(`Host HMR socket escaped to editable dev URL during runtime config failure: ${JSON.stringify(network, null, 2)}`);
+  }
   const appSocketUrl = `${hostUrl.replace("http://", "ws://")}/ws?scope=host-app`;
   if (!network.some((event) => event.method === "Network.webSocketCreated" && event.url === appSocketUrl)) {
     throw new Error(`Host app WebSocket did not stay direct during runtime config failure: ${JSON.stringify(network, null, 2)}`);
@@ -231,8 +274,8 @@ function assertNetworkBoundaries(network) {
   }
 }
 
-async function selectFailureSurfaces(expectedHost) {
-  await startFreshOverlaySession(page, { name: `runtime-config-failure-${mode}` });
+async function selectFailureSurfaces(expectedHost, selectionName = mode) {
+  await startFreshOverlaySession(page, { name: `runtime-config-failure-${selectionName}` });
   await waitForFailurePanels();
   await clearComposer(page);
   await ensureInspectorOn(page);
@@ -256,41 +299,126 @@ async function selectFailureSurfaces(expectedHost) {
   return selections;
 }
 
-if (mode === "initial") {
+async function markPage() {
+  await page.evaluate(`window.${markerName} = { at: Date.now(), timeOrigin: performance.timeOrigin }`);
+  return await page.evaluate(`window.${markerName}`);
+}
+
+async function waitForHost(expectedHost) {
+  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(expectedHost.action)}`, 20000);
+  await waitForFailurePanels();
+}
+
+function summarizeHostUpdateNetwork(events, label) {
+  const network = summarizeNetwork(events);
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url?.includes("hot-update"))) {
+    throw new Error(`Host hot-update response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostUrl}/`))) {
+    throw new Error(`Host hot-update did not use browser URL ${hostUrl} during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (hostUrl !== hostDevUrl && network.some((event) => event.url?.includes("hot-update") && event.url.startsWith(`${hostDevUrl}/`))) {
+    throw new Error(`Host hot-update escaped to editable dev URL ${hostDevUrl} during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  return network;
+}
+
+async function runAllModes() {
   await navigateToFailureRoute();
   await waitForFailurePanels();
   await new Promise((resolve) => setTimeout(resolve, 500));
+  const initialRuntime = await readRuntime();
+  const initialNetwork = summarizeNetwork(page.events);
+  assertFailureRuntime(initialRuntime, initialNetwork, currentHostCopy, "initial");
+  assertNetworkBoundaries(initialNetwork);
+  const initialSelections = await selectFailureSurfaces(currentHostCopy, "initial");
+  const initialMarker = await markPage();
 
-  const runtime = await readRuntime();
-  const network = summarizeNetwork(page.events);
-  assertFailureRuntime(runtime, network, currentHostCopy, "initial");
-  assertNetworkBoundaries(network);
-  const selections = await selectFailureSurfaces(currentHostCopy);
-  await page.evaluate(`window.${markerName} = { at: Date.now(), timeOrigin: performance.timeOrigin }`);
+  const editCursor = page.events.length;
+  writeUpdatedHostSource();
+  await waitForHost(nextHostCopy);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  const hmrRuntime = await readRuntime();
+  assertFailureRuntime(hmrRuntime, [], nextHostCopy, "hmr");
+  const hmrNetwork = summarizeHostUpdateNetwork(page.events.slice(editCursor), "runtime config failure host edit");
+  const hmrTimeOrigin = await page.evaluate("performance.timeOrigin");
+  const hmrFullReloadObserved = !hmrRuntime.marker || hmrRuntime.marker.timeOrigin !== hmrTimeOrigin;
+  const hmrSelections = await selectFailureSurfaces(nextHostCopy, "hmr");
+  await markPage();
+
+  const revertCursor = page.events.length;
+  restoreHostSource();
+  await waitForHost(currentHostCopy);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  const postRevertRuntime = await readRuntime();
+  assertFailureRuntime(postRevertRuntime, [], currentHostCopy, "post-revert");
+  const postRevertNetwork = summarizeHostUpdateNetwork(page.events.slice(revertCursor), "runtime config failure host revert");
+  const postRevertTimeOrigin = await page.evaluate("performance.timeOrigin");
+  const postRevertFullReloadObserved = !postRevertRuntime.marker || postRevertRuntime.marker.timeOrigin !== postRevertTimeOrigin;
+  const postRevertSelections = await selectFailureSurfaces(currentHostCopy, "post-revert");
+
+  return {
+    hmrFullReloadObserved,
+    hmrNetworkEvents: hmrNetwork.length,
+    hmrRuntime,
+    hmrSelections: hmrSelections.length,
+    initialMarker,
+    initialNetworkEvents: initialNetwork.length,
+    initialRuntime,
+    initialSelections: initialSelections.length,
+    mode,
+    postRevertFullReloadObserved,
+    postRevertNetworkEvents: postRevertNetwork.length,
+    postRevertRuntime,
+    postRevertSelections: postRevertSelections.length,
+  };
+}
+
+try {
+  if (mode === "all") {
+    const result = await runAllModes();
+    page.close();
+    console.log(JSON.stringify(result, null, 2));
+  } else if (mode === "initial") {
+    await navigateToFailureRoute();
+    await waitForFailurePanels();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const runtime = await readRuntime();
+    const network = summarizeNetwork(page.events);
+    assertFailureRuntime(runtime, network, currentHostCopy, "initial");
+    assertNetworkBoundaries(network);
+    const selections = await selectFailureSurfaces(currentHostCopy);
+    await page.evaluate(`window.${markerName} = { at: Date.now(), timeOrigin: performance.timeOrigin }`);
+    page.close();
+    console.log(JSON.stringify({ mode, networkEvents: network.length, runtime, selections: selections.length }, null, 2));
+  } else if (mode === "hmr") {
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(nextHostCopy.action)}`, 20000);
+    await waitForFailurePanels();
+    const runtime = await readRuntime();
+    assertFailureRuntime(runtime, [], nextHostCopy, "hmr");
+    const timeOrigin = await page.evaluate("performance.timeOrigin");
+    const fullReloadObserved = !runtime.marker || runtime.marker.timeOrigin !== timeOrigin;
+    const selections = await selectFailureSurfaces(nextHostCopy);
+    await page.evaluate(`window.${markerName} = { at: Date.now(), timeOrigin: performance.timeOrigin }`);
+    page.close();
+    console.log(JSON.stringify({ fullReloadObserved, mode, runtime, selections: selections.length }, null, 2));
+  } else if (mode === "post-revert") {
+    await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(currentHostCopy.action)}`, 20000);
+    await waitForFailurePanels();
+    const runtime = await readRuntime();
+    assertFailureRuntime(runtime, [], currentHostCopy, "post-revert");
+    const timeOrigin = await page.evaluate("performance.timeOrigin");
+    const fullReloadObserved = !runtime.marker || runtime.marker.timeOrigin !== timeOrigin;
+    const selections = await selectFailureSurfaces(currentHostCopy);
+    page.close();
+    console.log(JSON.stringify({ fullReloadObserved, mode, runtime, selections: selections.length }, null, 2));
+  } else {
+    page.close();
+    throw new Error(`Unknown runtime-config-failure mode ${mode}`);
+  }
+} catch (error) {
+  restoreHostSource();
   page.close();
-  console.log(JSON.stringify({ mode, networkEvents: network.length, runtime, selections: selections.length }, null, 2));
-} else if (mode === "hmr") {
-  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(nextHostCopy.action)}`, 20000);
-  await waitForFailurePanels();
-  const runtime = await readRuntime();
-  assertFailureRuntime(runtime, [], nextHostCopy, "hmr");
-  const timeOrigin = await page.evaluate("performance.timeOrigin");
-  const fullReloadObserved = !runtime.marker || runtime.marker.timeOrigin !== timeOrigin;
-  const selections = await selectFailureSurfaces(nextHostCopy);
-  await page.evaluate(`window.${markerName} = { at: Date.now(), timeOrigin: performance.timeOrigin }`);
-  page.close();
-  console.log(JSON.stringify({ fullReloadObserved, mode, runtime, selections: selections.length }, null, 2));
-} else if (mode === "post-revert") {
-  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(currentHostCopy.action)}`, 20000);
-  await waitForFailurePanels();
-  const runtime = await readRuntime();
-  assertFailureRuntime(runtime, [], currentHostCopy, "post-revert");
-  const timeOrigin = await page.evaluate("performance.timeOrigin");
-  const fullReloadObserved = !runtime.marker || runtime.marker.timeOrigin !== timeOrigin;
-  const selections = await selectFailureSurfaces(currentHostCopy);
-  page.close();
-  console.log(JSON.stringify({ fullReloadObserved, mode, runtime, selections: selections.length }, null, 2));
-} else {
-  page.close();
-  throw new Error(`Unknown runtime-config-failure mode ${mode}`);
+  throw error;
 }

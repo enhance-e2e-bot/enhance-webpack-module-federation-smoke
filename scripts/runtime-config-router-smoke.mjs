@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   asyncRuntimeConfigSecret,
   backendUrl,
@@ -65,7 +66,11 @@ import {
 const port = Number(process.argv[2] ?? "55555");
 const runtimeConfigDelivery = process.env.RUNTIME_CONFIG_DELIVERY ?? "script";
 const expectedRuntimeConfigSource =
-  runtimeConfigDelivery === "async-json" ? "host-runtime-config-json" : "host-runtime-config-script";
+  runtimeConfigDelivery === "async-json"
+    ? "host-runtime-config-json"
+    : runtimeConfigDelivery === "import-map"
+      ? "host-runtime-import-map"
+      : "host-runtime-config-script";
 const expectedEntryUrls = {
   remoteFederation: `${remoteRuntimeUrl}/remoteEntry.js`,
   svelteFederation: `${svelteRuntimeUrl}/remoteEntry.js`,
@@ -80,6 +85,62 @@ const widgetCopyOptions = [currentWidgetCopy, nextWidgetCopy];
 const vanillaCopyOptions = [currentVanillaCopy, nextVanillaCopy];
 const vueCopyOptions = [currentVueCopy, nextVueCopy];
 const svelteCopyOptions = [currentSvelteCopy, nextSvelteCopy];
+const hostCopyPath = new URL("../host/src/copy.js", import.meta.url);
+const hostStylesPath = new URL("../host/src/styles.css", import.meta.url);
+const originalHostCopy = readFileSync(hostCopyPath, "utf8");
+const originalHostStyles = readFileSync(hostStylesPath, "utf8");
+const hostCopyKeys = [
+  "heading",
+  "action",
+  "duplicateFirst",
+  "duplicateSecond",
+  "generatedAction",
+  "iframeAction",
+  "crossOriginFrameLabel",
+  "callbackAction",
+  "routeHeading",
+  "routeAction",
+];
+let hostSourceEdited = false;
+
+function replaceRequired(source, from, to, label) {
+  if (!source.includes(from)) throw new Error(`Fixture source did not contain ${label}: ${from}`);
+  return source.replaceAll(from, to);
+}
+
+function replaceCopyValues({ currentCopy, keys, label, nextCopy, source }) {
+  let nextSource = source;
+  for (const key of keys) {
+    nextSource = replaceRequired(nextSource, currentCopy[key], nextCopy[key], `${label} ${key}`);
+  }
+  return nextSource;
+}
+
+function writeUpdatedHostSource() {
+  const nextCopy = replaceCopyValues({
+    currentCopy: currentHostCopy,
+    keys: hostCopyKeys,
+    label: "host copy",
+    nextCopy: nextHostCopy,
+    source: originalHostCopy,
+  });
+  let nextStyles = originalHostStyles;
+  nextStyles = replaceRequired(nextStyles, "#f0f6f1", "#f7f2eb", "host root background");
+  nextStyles = replaceRequired(nextStyles, "#6f4b42", "#455e65", "host panel border");
+
+  hostSourceEdited = true;
+  writeFileSync(hostCopyPath, nextCopy);
+  writeFileSync(hostStylesPath, nextStyles);
+}
+
+function restoreHostSource() {
+  if (!hostSourceEdited) return;
+  writeFileSync(hostCopyPath, originalHostCopy);
+  writeFileSync(hostStylesPath, originalHostStyles);
+  hostSourceEdited = false;
+}
+
+process.on("exit", restoreHostSource);
 
 function oneOfCopy(copyOptions, field, value, label) {
   const match = copyOptions.find((copy) => copy[field] === value);
@@ -140,6 +201,12 @@ async function readRuntime(page) {
       hostBackendProfile: document.querySelector("#mf-host-backend-profile")?.innerText,
       hostBackendSocket: document.querySelector("#mf-host-backend-socket")?.innerText,
       hostHeading: document.querySelector("#mf-host-heading")?.innerText,
+      hostPanelBorder: getComputedStyle(document.querySelector(".host-panel")).borderTopColor,
+      importMapEntries: (() => {
+        const script = document.querySelector("script[type='importmap'][data-mf-runtime-import-map]");
+        if (!script) return null;
+        return JSON.parse(script.textContent || "{}").imports || {};
+      })(),
       overlayPresent: Boolean(document.querySelector("enhance-overlay")),
       queryRemoteParams: remoteParamNames.filter((name) => params.has(name)),
       remoteAction: document.querySelector("#mf-remote-action")?.innerText,
@@ -149,9 +216,11 @@ async function readRuntime(page) {
       remoteLoads: window.__mfRemoteLoads || [],
       remoteScriptCount: scriptCount("remoteFederation"),
       remoteScriptSrc: document.querySelector("script[data-dynamic-federation-remote='remoteFederation']")?.src || "",
+      rootBackground: getComputedStyle(document.documentElement).backgroundColor,
       runtimeConfig: config,
       runtimeConfigEndpoint: window.__MF_RUNTIME_CONFIG_ENDPOINT__ || "",
       runtimeConfigResolvedAt: window.__MF_RUNTIME_CONFIG_RESOLVED_AT__ || null,
+      sameOriginIframeAction: document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText,
       svelteAction: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-action")?.innerText,
       svelteBackendProfile: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-backend-profile")?.innerText,
       svelteHeading: document.querySelector("#mf-svelte-shadow-host")?.shadowRoot?.querySelector("#mf-svelte-heading")?.innerText,
@@ -186,7 +255,7 @@ async function readRuntime(page) {
 }
 
 function assertRuntime(runtime, network, label) {
-  if (runtime.title !== `Webpack Module Federation Smoke ${hostPort} — Module Federation Host Smoke`) {
+  if (!runtime.title.endsWith(` ${hostPort} — Module Federation Host Smoke`)) {
     throw new Error(`Unexpected title during ${label}: ${runtime.title}`);
   }
   if (!runtime.overlayPresent || runtime.bodyHasDevServerStatus) {
@@ -216,6 +285,23 @@ function assertRuntime(runtime, network, label) {
     }
     if (!Number.isFinite(runtime.runtimeConfigResolvedAt)) {
       throw new Error(`Async runtime config did not record resolution time during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
+  }
+  if (runtimeConfigDelivery === "import-map") {
+    if (runtime.runtimeConfigEndpoint) {
+      throw new Error(`Import-map runtime config unexpectedly exposed a JSON endpoint during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+    }
+    const expectedImportEntries = {
+      "mf:remoteFederation": expectedEntryUrls.remoteFederation,
+      "mf:svelteFederation": expectedEntryUrls.svelteFederation,
+      "mf:vanillaFederation": expectedEntryUrls.vanillaFederation,
+      "mf:vueFederation": expectedEntryUrls.vueFederation,
+      "mf:widgetFederation": expectedEntryUrls.widgetFederation,
+    };
+    for (const [specifier, expectedUrl] of Object.entries(expectedImportEntries)) {
+      if (runtime.importMapEntries?.[specifier] !== expectedUrl) {
+        throw new Error(`Import map ${specifier} mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+      }
     }
   }
   for (const [scope, url] of Object.entries(expectedEntryUrls)) {
@@ -286,7 +372,53 @@ function assertRuntime(runtime, network, label) {
   }
 }
 
-const page = await connectPreview(port);
+function assertHostRendered(runtime, expectedCopy, label) {
+  if (
+    runtime.hostHeading !== expectedCopy.heading ||
+    runtime.hostAction !== expectedCopy.action ||
+    runtime.sameOriginIframeAction !== expectedCopy.iframeAction ||
+    runtime.rootBackground !== expectedCopy.rootBackground ||
+    runtime.hostPanelBorder !== expectedCopy.hostPanelBorder
+  ) {
+    throw new Error(`Host rendered copy/style mismatch during ${label}: ${JSON.stringify(runtime, null, 2)}`);
+  }
+}
+
+function assertHostHotUpdate(network, label) {
+  if (!network.some((event) => event.method === "Network.responseReceived" && event.status === 200 && event.url.includes("hot-update"))) {
+    throw new Error(`Host hot-update response missing during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+  if (!network.some((event) => event.url?.includes("hot-update") && event.url.includes(`:${hostPort}/`))) {
+    throw new Error(`Host hot-update did not target host port ${hostPort} during ${label}: ${JSON.stringify(network, null, 2)}`);
+  }
+}
+
+async function assertNoReload(page, expectedTimeOrigin, label) {
+  const actualTimeOrigin = await page.evaluate("performance.timeOrigin");
+  if (actualTimeOrigin !== expectedTimeOrigin) {
+    throw new Error(`Unexpected page reload during ${label}: ${JSON.stringify({ actualTimeOrigin, expectedTimeOrigin }, null, 2)}`);
+  }
+}
+
+async function waitForHostRendered(page, expectedCopy) {
+  await page.waitFor(`document.querySelector("#mf-host-heading")?.innerText === ${JSON.stringify(expectedCopy.heading)}`, 20000);
+  await page.waitFor(`document.querySelector("#mf-host-action")?.innerText === ${JSON.stringify(expectedCopy.action)}`, 20000);
+  await page.waitFor(
+    `document.querySelector("#mf-same-origin-frame")?.contentDocument?.querySelector("#mf-same-origin-iframe-action")?.innerText === ${JSON.stringify(
+      expectedCopy.iframeAction
+    )}`,
+    20000
+  );
+  await page.waitFor(`getComputedStyle(document.documentElement).backgroundColor === ${JSON.stringify(expectedCopy.rootBackground)}`, 20000);
+  await page.waitFor(`getComputedStyle(document.querySelector(".host-panel")).borderTopColor === ${JSON.stringify(expectedCopy.hostPanelBorder)}`, 20000);
+}
+
+let page;
+let importMapHmrRuntime = null;
+let importMapRevertedRuntime = null;
+
+try {
+  page = await connectPreview(port);
 await page.evaluate(`(() => {
   const url = new URL(location.href);
   url.pathname = "/";
@@ -310,7 +442,8 @@ await new Promise((resolve) => setTimeout(resolve, 1000));
 const firstRuntime = await readRuntime(page);
 const firstNetwork = networkEvents(page);
 assertRuntime(firstRuntime, firstNetwork, "initial load");
-oneOfCopy(hostCopyOptions, "heading", firstRuntime.hostHeading, "host heading");
+const hostCopy = oneOfCopy(hostCopyOptions, "heading", firstRuntime.hostHeading, "host heading");
+assertHostRendered(firstRuntime, hostCopy, "initial load");
 const remoteCopy = oneOfCopy(remoteCopyOptions, "heading", firstRuntime.remoteHeading, "remote heading");
 const widgetCopy = oneOfCopy(widgetCopyOptions, "heading", firstRuntime.widgetHeading, "widget heading");
 const vanillaCopy = oneOfCopy(vanillaCopyOptions, "heading", firstRuntime.vanillaHeading, "vanilla heading");
@@ -328,6 +461,27 @@ if (
   firstRuntime.svelteBackendProfile !== "real backend federation svelte profile"
 ) {
   throw new Error(`Backend/runtime state mismatch on initial load: ${JSON.stringify(firstRuntime, null, 2)}`);
+}
+
+if (runtimeConfigDelivery === "import-map") {
+  const timeOrigin = await page.evaluate("performance.timeOrigin");
+  const editEventIndex = page.events.length;
+  writeUpdatedHostSource();
+  await waitForHostRendered(page, nextHostCopy);
+  await assertNoReload(page, timeOrigin, "import-map host HMR edit");
+  importMapHmrRuntime = await readRuntime(page);
+  assertRuntime(importMapHmrRuntime, networkEvents(page), "import-map host HMR edit");
+  assertHostRendered(importMapHmrRuntime, nextHostCopy, "import-map host HMR edit");
+  assertHostHotUpdate(networkEvents({ events: page.events.slice(editEventIndex) }), "import-map host HMR edit");
+
+  const restoreEventIndex = page.events.length;
+  restoreHostSource();
+  await waitForHostRendered(page, currentHostCopy);
+  await assertNoReload(page, timeOrigin, "import-map host HMR restore");
+  importMapRevertedRuntime = await readRuntime(page);
+  assertRuntime(importMapRevertedRuntime, networkEvents(page), "import-map host HMR restore");
+  assertHostRendered(importMapRevertedRuntime, currentHostCopy, "import-map host HMR restore");
+  assertHostHotUpdate(networkEvents({ events: page.events.slice(restoreEventIndex) }), "import-map host HMR restore");
 }
 
 await startFreshOverlaySession(page, { name: "runtime-config" });
@@ -429,6 +583,8 @@ console.log(
       expectedEntryUrls,
       expectedRuntimeConfigSource,
       firstRuntime,
+      importMapHmrRuntime,
+      importMapRevertedRuntime,
       initialRemoteSelection,
       initialWidgetSelection,
       initialWidgetShadowSelection,
@@ -442,3 +598,7 @@ console.log(
     2
   )
 );
+} finally {
+  restoreHostSource();
+  page?.close();
+}

@@ -2,7 +2,8 @@ import { mount, unmount } from "svelte";
 import SvelteCard from "./SvelteCard.svelte";
 
 const customElementName = "mf-svelte-card";
-const mountedRecords = new Set();
+const mountedRecords = globalThis.__enhanceMfSvelteMountedRecords ?? new Set();
+globalThis.__enhanceMfSvelteMountedRecords = mountedRecords;
 
 function renderSvelteRecord(record) {
   if (record.app) unmount(record.app);
@@ -61,7 +62,11 @@ export function mountSvelteIsland(target, { backendOrigin }) {
 const hot = import.meta.webpackHot;
 
 if (hot) {
-  hot.accept(["./copy.js", "./SvelteCard.svelte"], () => {
+  const rerenderMountedRecords = () => {
     for (const record of mountedRecords) renderSvelteRecord(record);
-  });
+  };
+
+  hot.accept();
+  hot.accept(["./copy.js", "./SvelteCard.svelte"], rerenderMountedRecords);
+  rerenderMountedRecords();
 }
